@@ -1,0 +1,34 @@
+name: Actualizar Novedades Manga
+
+on:
+  schedule:
+    # Lunes y Jueves a las 07:30 UTC (08:30/09:30 en España)
+    - cron: '30 7 * * 1,4'
+  workflow_dispatch: # Botón para ejecutarlo manualmente cuando quieras
+
+permissions:
+  contents: write
+
+jobs:
+  actualizar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Instalar requests
+        run: pip install requests
+      - name: Ejecutar actualizador
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          GSHEET_URL: ${{ secrets.GSHEET_URL }}
+        run: python actualizar.py
+      - name: Guardar novedades.json en el repositorio
+        run: |
+          git config user.name "MangaTrack Bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add novedades.json
+          git diff --staged --quiet || git commit -m "Actualizar novedades semanales"
+          git push
