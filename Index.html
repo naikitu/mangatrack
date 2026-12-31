@@ -1,0 +1,803 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>MangaTrack ES</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    body { -webkit-tap-highlight-color: transparent; }
+    .safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex justify-center">
+
+<div class="w-full max-w-md bg-slate-900 min-h-screen flex flex-col relative shadow-2xl border-x border-slate-800">
+
+  <!-- HEADER -->
+  <header class="sticky top-0 z-20 bg-slate-900/95 backdrop-blur border-b border-slate-800 px-4 py-3 flex items-center justify-between gap-2">
+    <div class="min-w-0">
+      <h1 class="text-lg font-bold tracking-tight text-white flex items-center gap-2">
+        <span class="bg-rose-600 text-xs px-2 py-0.5 rounded-md font-extrabold">ES</span>
+        MangaTrack
+      </h1>
+      <p id="modo-badge" class="text-[11px] text-amber-400 font-medium truncate">Modo prueba (datos de ejemplo)</p>
+    </div>
+    <div class="flex items-center gap-1.5 shrink-0">
+      <button onclick="sincronizarGoogleAhora()" id="btn-sync-gs" class="hidden text-xs px-2.5 py-1.5 rounded-full border border-emerald-600/50 bg-emerald-600/20 text-emerald-300 font-semibold">
+        🔄 Sync
+      </button>
+      <button onclick="toggleDescuento()" id="btn-dto"
+        class="text-xs px-3 py-1.5 rounded-full border border-slate-700 bg-slate-800 text-slate-200 font-semibold transition">
+        PVP: -5% ON
+      </button>
+    </div>
+  </header>
+
+  <!-- CONTENIDO PRINCIPAL -->
+  <main class="flex-1 overflow-y-auto pb-24 px-4 pt-4 space-y-4">
+
+    <!-- TAB 1: MI SEMANA -->
+    <section id="tab-semana" class="space-y-4">
+      <div class="flex items-center justify-between bg-slate-800/70 rounded-xl p-2 border border-slate-700/60">
+        <button onclick="cambiarSemana(-7)" class="px-3 py-1 text-sm text-slate-300 hover:text-white">&larr; Ant.</button>
+        <span id="rango-semana-txt" class="text-xs font-semibold text-slate-200">Semana actual</span>
+        <button onclick="cambiarSemana(7)" class="px-3 py-1 text-sm text-slate-300 hover:text-white">Sig. &rarr;</button>
+      </div>
+
+      <div class="bg-gradient-to-br from-rose-600 to-rose-800 rounded-2xl p-4 shadow-lg text-white">
+        <div class="flex justify-between items-start">
+          <div>
+            <p class="text-xs uppercase tracking-wider text-rose-100/80 font-semibold">Presupuesto pendiente esta semana</p>
+            <p id="presupuesto-total" class="text-3xl font-extrabold mt-1">0,00 €</p>
+          </div>
+          <span id="presupuesto-tomos" class="bg-black/25 text-xs px-2.5 py-1 rounded-full font-semibold">0 tomos</span>
+        </div>
+        <p class="text-xs text-rose-100/90 mt-2">Marca los tomos como "Comprado" al ir a la tienda.</p>
+      </div>
+
+      <div class="space-y-2">
+        <h2 class="text-xs uppercase tracking-wider text-slate-400 font-bold">Tus series que salen esta semana</h2>
+        <div id="lista-mis-novedades" class="space-y-2.5"></div>
+      </div>
+    </section>
+
+    <!-- TAB 2: TODAS LAS EDITORIALES -->
+    <section id="tab-todas" class="hidden space-y-3">
+      <div class="flex items-center justify-between bg-slate-800/70 rounded-xl p-2 border border-slate-700/60">
+        <button onclick="cambiarSemana(-7)" class="px-3 py-1 text-sm text-slate-300 hover:text-white">&larr; Ant.</button>
+        <span id="rango-semana-todas-txt" class="text-xs font-semibold text-slate-200">Semana actual</span>
+        <button onclick="cambiarSemana(7)" class="px-3 py-1 text-sm text-slate-300 hover:text-white">Sig. &rarr;</button>
+      </div>
+
+      <div class="flex gap-2">
+        <select id="filtro-editorial" onchange="renderTodas()"
+          class="flex-1 bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-200">
+          <option value="">Todas las editoriales</option>
+        </select>
+        <button id="btn-solo-estrenos" onclick="toggleSoloEstrenos()"
+          class="px-3 py-2 rounded-xl border border-slate-700 bg-slate-800 text-xs font-semibold text-slate-300">
+          Solo #1
+        </button>
+      </div>
+
+      <div id="lista-todas-novedades" class="space-y-2.5"></div>
+    </section>
+
+    <!-- TAB 3: MIS SERIES -->
+    <section id="tab-series" class="hidden space-y-3">
+      <input id="buscador-series" oninput="renderMisSeries()" type="search" placeholder="Buscar serie o editorial..."
+        class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-slate-400 focus:outline-none focus:border-rose-500" />
+
+      <div class="flex gap-1.5 overflow-x-auto pb-1">
+        <button onclick="setFiltroSeries('todas')" data-fs="todas" class="fs-btn px-3 py-1 rounded-full text-xs font-semibold bg-rose-600 text-white shrink-0">Todas</button>
+        <button onclick="setFiltroSeries('faltan')" data-fs="faltan" class="fs-btn px-3 py-1 rounded-full text-xs font-semibold bg-slate-800 text-slate-300 shrink-0">Me faltan tomos</button>
+        <button onclick="setFiltroSeries('proximas')" data-fs="proximas" class="fs-btn px-3 py-1 rounded-full text-xs font-semibold bg-slate-800 text-slate-300 shrink-0">Por salir en ES</button>
+        <button onclick="setFiltroSeries('aldia')" data-fs="aldia" class="fs-btn px-3 py-1 rounded-full text-xs font-semibold bg-slate-800 text-slate-300 shrink-0">Al día</button>
+      </div>
+
+      <p id="contador-series" class="text-xs text-slate-400"></p>
+      <div id="lista-mis-series" class="space-y-2"></div>
+    </section>
+
+    <!-- TAB 4: AJUSTES / DATOS -->
+    <section id="tab-ajustes" class="hidden space-y-4">
+      <div class="bg-slate-800/70 border border-emerald-500/60 rounded-2xl p-4 space-y-3">
+        <h2 class="text-sm font-bold text-white">1. Leer directo desde Google Sheets (Recomendado)</h2>
+        <p class="text-xs text-slate-400">Pon tu hoja en <i>Compartir &rarr; Cualquier persona con el enlace (Lector)</i> y pega aquí la URL:</p>
+        <input id="gs-url" type="url" placeholder="https://docs.google.com/spreadsheets/d/..."
+          class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
+        <div class="flex gap-2">
+          <button onclick="conectarGoogleDesdeInput()" class="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold py-2.5 rounded-xl">
+            Conectar y leer hoja
+          </button>
+          <button onclick="desconectarGoogle()" class="px-3 bg-slate-700 text-slate-200 text-xs font-semibold rounded-xl">
+            Quitar
+          </button>
+        </div>
+      </div>
+
+      <div class="bg-slate-800/70 border border-slate-700 rounded-2xl p-4 space-y-3">
+        <h2 class="text-sm font-bold text-white">2. O subir archivo .csv manualmente</h2>
+        <input type="file" accept=".csv,text/csv" onchange="cargarCSVLocal(event)"
+          class="block w-full text-xs text-slate-300 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-rose-600 file:text-white hover:file:bg-rose-500" />
+        <button onclick="resetearDatosLocales()" class="text-[11px] text-slate-400 underline">
+          Borrar datos guardados y volver al ejemplo
+        </button>
+      </div>
+
+      <div class="bg-slate-800/70 border border-slate-700 rounded-2xl p-4 space-y-3">
+        <h2 class="text-sm font-bold text-white">3. Conectar con Supabase (Nube)</h2>
+        <input id="sb-url" type="text" placeholder="https://xxxxx.supabase.co"
+          class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
+        <input id="sb-key" type="password" placeholder="anon public key"
+          class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
+        <div class="flex gap-2">
+          <button onclick="guardarSupabase()" class="flex-1 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold py-2.5 rounded-xl">
+            Conectar Supabase
+          </button>
+          <button onclick="desconectarSupabase()" class="px-3 bg-slate-700 text-slate-200 text-xs font-semibold rounded-xl">
+            Desconectar
+          </button>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- MODAL DETALLE SERIE -->
+  <div id="modal-serie" class="hidden fixed inset-0 z-40 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center">
+    <div class="bg-slate-900 border border-slate-700 w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 max-h-[85vh] flex flex-col">
+      <div class="flex justify-between items-start gap-3 mb-2">
+        <div>
+          <h3 id="modal-titulo" class="text-base font-bold text-white"></h3>
+          <p id="modal-sub" class="text-xs text-slate-400 mt-0.5"></p>
+        </div>
+        <button onclick="cerrarModal()" class="text-slate-400 hover:text-white text-xl leading-none px-2">&times;</button>
+      </div>
+      <p id="modal-faltan-txt" class="text-xs text-amber-300 font-medium mb-2"></p>
+      <p class="text-[11px] text-slate-400 mb-2">Toca un tomo para marcar/desmarcar si lo tienes:</p>
+      <div id="modal-tomos-grid" class="grid grid-cols-5 gap-2 overflow-y-auto py-1"></div>
+    </div>
+  </div>
+
+  <!-- NAVEGACIÓN INFERIOR -->
+  <nav class="fixed bottom-0 w-full max-w-md bg-slate-900/95 backdrop-blur border-t border-slate-800 grid grid-cols-4 safe-bottom z-30">
+    <button onclick="irTab('semana')" data-tab="semana" class="nav-btn py-2.5 flex flex-col items-center gap-0.5 text-rose-500">
+      <span class="text-base">💶</span>
+      <span class="text-[10px] font-semibold">Mi Semana</span>
+    </button>
+    <button onclick="irTab('todas')" data-tab="todas" class="nav-btn py-2.5 flex flex-col items-center gap-0.5 text-slate-400">
+      <span class="text-base">🗓️</span>
+      <span class="text-[10px] font-semibold">Editoriales</span>
+    </button>
+    <button onclick="irTab('series')" data-tab="series" class="nav-btn py-2.5 flex flex-col items-center gap-0.5 text-slate-400">
+      <span class="text-base">📚</span>
+      <span class="text-[10px] font-semibold">Mis Series</span>
+    </button>
+    <button onclick="irTab('ajustes')" data-tab="ajustes" class="nav-btn py-2.5 flex flex-col items-center gap-0.5 text-slate-400">
+      <span class="text-base">⚙️</span>
+      <span class="text-[10px] font-semibold">Ajustes</span>
+    </button>
+  </nav>
+</div>
+
+<script>
+let usarDescuento5 = true;
+let soloEstrenos = false;
+let filtroSeries = 'todas';
+let tabActual = 'semana';
+let offsetDias = 0;
+let sbClient = null;
+let gsTimeout = null;
+
+let state = {
+  cargadoDesdeUsuario: false,
+  series: [
+    { id: 1, titulo: "Blue Period", editorial: "Milky Way Ediciones", estado: "Abierta", pubEs: 18, pvp: 9.00, pvp5: 8.55, siguiendo: true, tengo: rangeArr(1,18) },
+    { id: 2, titulo: "Fool Night", editorial: "Milky Way Ediciones", estado: "Abierta", pubEs: 10, pvp: 9.00, pvp5: 8.55, siguiendo: true, tengo: rangeArr(1,10) },
+    { id: 3, titulo: "Shadow House", editorial: "Milky Way Ediciones", estado: "Abierta", pubEs: 19, pvp: 9.00, pvp5: 8.55, siguiendo: true, tengo: rangeArr(1,19) },
+    { id: 4, titulo: "Witch Watch", editorial: "Milky Way Ediciones", estado: "Completa", pubEs: 21, pvp: 8.50, pvp5: 8.08, siguiendo: true, tengo: [...rangeArr(1,7), ...rangeArr(17,21)] },
+    { id: 5, titulo: "Albus cambia el mundo", editorial: "Milky Way Ediciones", estado: "Abierta", pubEs: 4, pvp: 9.00, pvp5: 8.55, siguiendo: true, tengo: rangeArr(1,4) },
+    { id: 6, titulo: "La nobleza de las flores", editorial: "Milky Way Ediciones", estado: "Abierta", pubEs: 21, pvp: 8.50, pvp5: 8.08, siguiendo: true, tengo: rangeArr(1,21) },
+    { id: 7, titulo: "Mushishi", editorial: "Milky Way Ediciones", estado: "Completa", pubEs: 0, pvp: 0, pvp5: 0, siguiendo: true, tengo: [] },
+    { id: 8, titulo: "Kamakura Shiyakusho Fûrekika", editorial: "Milky Way Ediciones", estado: "Abierta", pubEs: 1, pvp: 9.00, pvp5: 8.55, siguiendo: false, tengo: [] },
+    { id: 9, titulo: "Sora Tobu Violin", editorial: "Milky Way Ediciones", estado: "Abierta", pubEs: 1, pvp: 9.00, pvp5: 8.55, siguiendo: false, tengo: [] },
+    { id: 10, titulo: "Baki the Grappler (Kanzenban)", editorial: "Editorial Ivrea", estado: "Abierta", pubEs: 20, pvp: 15.00, pvp5: 14.25, siguiendo: false, tengo: [] }
+  ],
+  novedadesSemana: [
+    { id: 101, serie_id: 5, serie: "Albus cambia el mundo", editorial: "Milky Way Ediciones", tomo: 5, fecha: "2026-12-28", pvp: 9.00, pvp5: 8.55, tengo: false, estado: "programado" },
+    { id: 102, serie_id: 2, serie: "Fool Night", editorial: "Milky Way Ediciones", tomo: 11, fecha: "2026-12-28", pvp: 9.00, pvp5: 8.55, tengo: false, estado: "programado" },
+    { id: 103, serie_id: 1, serie: "Blue Period", editorial: "Milky Way Ediciones", tomo: 19, fecha: "2026-12-28", pvp: 9.00, pvp5: 8.55, tengo: false, estado: "programado" },
+    { id: 104, serie_id: 3, serie: "Shadow House", editorial: "Milky Way Ediciones", tomo: 20, fecha: "2026-12-28", pvp: 9.00, pvp5: 8.55, tengo: false, estado: "programado" },
+    { id: 105, serie_id: 6, serie: "La nobleza de las flores", editorial: "Milky Way Ediciones", tomo: 22, fecha: "2026-12-28", pvp: 8.50, pvp5: 8.08, tengo: false, estado: "programado" },
+    { id: 106, serie_id: 4, serie: "Witch Watch", editorial: "Milky Way Ediciones", tomo: 22, fecha: "2026-12-28", pvp: 8.50, pvp5: 8.08, tengo: false, estado: "programado" },
+    { id: 107, serie_id: 8, serie: "Kamakura Shiyakusho Fûrekika", editorial: "Milky Way Ediciones", tomo: 1, fecha: "2026-12-28", pvp: 9.00, pvp5: 8.55, tengo: false, estado: "programado" },
+    { id: 108, serie_id: 9, serie: "Sora Tobu Violin", editorial: "Milky Way Ediciones", tomo: 1, fecha: "2026-12-28", pvp: 9.00, pvp5: 8.55, tengo: false, estado: "programado" },
+    { id: 109, serie_id: 10, serie: "Baki the Grappler (Kanzenban)", editorial: "Editorial Ivrea", tomo: 20, fecha: "2026-12-31", pvp: 15.00, pvp5: 14.25, tengo: false, estado: "programado" }
+  ]
+};
+
+function rangeArr(a, b) { return b >= a ? Array.from({length: b - a + 1}, (_, i) => a + i) : []; }
+function esc(str) { return String(str || '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
+function normalizar(t) {
+  return (t || '').toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/\((devir|norma|planeta|tomos)\)/gi, "").replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
+}
+function guardarEstadoLocal() {
+  if (!sbClient && state.cargadoDesdeUsuario) {
+    localStorage.setItem('mt_local_data', JSON.stringify(state));
+  }
+}
+function resetearDatosLocales() {
+  localStorage.removeItem('mt_local_data');
+  localStorage.removeItem('mt_gsheet_url');
+  location.reload();
+}
+function getRangoSemana(offset) {
+  const base = new Date();
+  base.setDate(base.getDate() + offset);
+  const dia = (base.getDay() + 6) % 7;
+  const lunes = new Date(base);
+  lunes.setDate(base.getDate() - dia);
+  const domingo = new Date(lunes);
+  domingo.setDate(lunes.getDate() + 6);
+  const iso = d => d.toISOString().slice(0, 10);
+  const fmt = d => d.toLocaleDateString('es-ES', { day: 'numeric', month: 'short' });
+  return { lunesISO: iso(lunes), domingoISO: iso(domingo), label: `${fmt(lunes)} – ${fmt(domingo)}` };
+}
+
+function sincronizarPubEsConNovedades() {
+  const hoyISO = new Date().toISOString().slice(0, 10);
+  state.novedadesSemana.forEach(nov => {
+    const match = state.series.find(s => s.id === nov.serie_id) || state.series.find(s => normalizar(s.titulo) === normalizar(nov.serie));
+    if (match) {
+      nov.serie_id = match.id;
+      nov.tengo = match.tengo.includes(nov.tomo);
+      if (nov.fecha <= hoyISO && nov.tomo > match.pubEs) {
+        match.pubEs = nov.tomo;
+      }
+    }
+  });
+  state.series.forEach(s => {
+    if (s.tengo.length > s.pubEs) s.pubEs = s.tengo.length;
+  });
+}
+
+function irTab(nombre) {
+  tabActual = nombre;
+  ['semana', 'todas', 'series', 'ajustes'].forEach(t => {
+    document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== nombre);
+  });
+  document.querySelectorAll('.nav-btn').forEach(btn => {
+    const activo = btn.dataset.tab === nombre;
+    btn.classList.toggle('text-rose-500', activo);
+    btn.classList.toggle('text-slate-400', !activo);
+  });
+  renderTodo();
+}
+
+function toggleDescuento() {
+  usarDescuento5 = !usarDescuento5;
+  const btn = document.getElementById('btn-dto');
+  btn.textContent = usarDescuento5 ? 'PVP: -5% ON' : 'PVP: Oficial';
+  btn.classList.toggle('border-rose-500', usarDescuento5);
+  renderSemana();
+  renderTodas();
+}
+
+function toggleSoloEstrenos() {
+  soloEstrenos = !soloEstrenos;
+  const btn = document.getElementById('btn-solo-estrenos');
+  btn.classList.toggle('bg-rose-600', soloEstrenos);
+  btn.classList.toggle('text-white', soloEstrenos);
+  renderTodas();
+}
+
+function setFiltroSeries(f) {
+  filtroSeries = f;
+  document.querySelectorAll('.fs-btn').forEach(b => {
+    const act = b.dataset.fs === f;
+    b.classList.toggle('bg-rose-600', act);
+    b.classList.toggle('text-white', act);
+    b.classList.toggle('bg-slate-800', !act);
+    b.classList.toggle('text-slate-300', !act);
+  });
+  renderMisSeries();
+}
+
+async function cambiarSemana(dias) {
+  offsetDias += dias;
+  if (sbClient) await cargarSemanaSupabase();
+  renderSemana();
+  renderTodas();
+}
+
+function renderTodo() {
+  renderSemana();
+  renderTodas();
+  renderMisSeries();
+}
+
+function getPrecioMostrado(item) {
+  const base = Number(item.pvp || 0);
+  const dto = Number(item.pvp5 || (base ? (base * 0.95).toFixed(2) : 0));
+  return usarDescuento5 ? dto : base;
+}
+
+function renderSemana() {
+  const rango = getRangoSemana(offsetDias);
+  document.getElementById('rango-semana-txt').textContent = rango.label;
+  document.getElementById('rango-semana-todas-txt').textContent = rango.label;
+
+  const seguidasIds = new Set(state.series.filter(s => s.siguiendo).map(s => s.id));
+  const items = state.novedadesSemana.filter(n =>
+    seguidasIds.has(n.serie_id) && n.fecha >= rango.lunesISO && n.fecha <= rango.domingoISO
+  );
+
+  let total = 0, pendientes = 0;
+  items.forEach(n => { if (!n.tengo) { total += getPrecioMostrado(n); pendientes++; } });
+
+  document.getElementById('presupuesto-total').textContent = `${total.toFixed(2).replace('.', ',')} €`;
+  document.getElementById('presupuesto-tomos').textContent = `${pendientes} pendiente${pendientes === 1 ? '' : 's'}`;
+
+  const cont = document.getElementById('lista-mis-novedades');
+  if (!items.length) {
+    cont.innerHTML = `<div class="text-center py-8 text-xs text-slate-400 bg-slate-800/40 rounded-2xl border border-slate-800">No hay lanzamientos de tus series esta semana (${rango.label}).</div>`;
+    return;
+  }
+
+  cont.innerHTML = items.map(n => {
+    const p = getPrecioMostrado(n);
+    const badgeRetraso = n.estado === 'retrasado' ? `<span class="text-[10px] bg-amber-500/20 text-amber-300 px-1.5 py-0.5 rounded font-semibold">Retrasado</span>` : '';
+    return `
+      <div class="flex items-center justify-between gap-3 p-3 rounded-2xl border ${n.tengo ? 'bg-slate-800/30 border-slate-800 opacity-60' : 'bg-slate-800/80 border-slate-700'}">
+        <div class="min-w-0 flex-1">
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <span class="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-slate-700 text-slate-300">${esc(n.editorial)}</span>
+            <span class="text-[11px] text-slate-400">${n.fecha}</span>
+            ${badgeRetraso}
+          </div>
+          <p class="font-bold text-sm text-white truncate mt-1 ${n.tengo ? 'line-through' : ''}">${esc(n.serie)} <span class="text-rose-400">#${n.tomo}</span></p>
+          <p class="text-xs text-slate-300 mt-0.5">${p > 0 ? p.toFixed(2).replace('.', ',') + ' €' : 'Precio por confirmar'}</p>
+        </div>
+        <button onclick="toggleTomoComprado(${n.id})"
+          class="shrink-0 px-3 py-2 rounded-xl text-xs font-bold transition ${n.tengo ? 'bg-emerald-600/20 text-emerald-400 border border-emerald-600/40' : 'bg-rose-600 text-white hover:bg-rose-500'}">
+          ${n.tengo ? '✓ Comprado' : 'Comprar'}
+        </button>
+      </div>`;
+  }).join('');
+}
+
+function renderTodas() {
+  const rango = getRangoSemana(offsetDias);
+  const eds = [...new Set(state.novedadesSemana.map(n => n.editorial))].sort();
+  const sel = document.getElementById('filtro-editorial');
+  const valActual = sel.value;
+  sel.innerHTML = `<option value="">Todas las editoriales</option>` + eds.map(e => `<option value="${esc(e)}">${esc(e)}</option>`).join('');
+  sel.value = valActual;
+
+  const mapaSeguidas = Object.fromEntries(state.series.map(s => [s.id, s.siguiendo]));
+  let items = state.novedadesSemana.filter(n => n.fecha >= rango.lunesISO && n.fecha <= rango.domingoISO);
+  if (valActual) items = items.filter(n => n.editorial === valActual);
+  if (soloEstrenos) items = items.filter(n => n.tomo === 1);
+  items.sort((a, b) => (b.tomo === 1) - (a.tomo === 1) || a.fecha.localeCompare(b.fecha));
+
+  const cont = document.getElementById('lista-todas-novedades');
+  if (!items.length) {
+    cont.innerHTML = `<div class="text-center py-8 text-xs text-slate-400 bg-slate-800/40 rounded-2xl border border-slate-800">Sin lanzamientos registrados para esta semana.</div>`;
+    return;
+  }
+
+  cont.innerHTML = items.map(n => {
+    const siguiendo = !!mapaSeguidas[n.serie_id];
+    const p = getPrecioMostrado(n);
+    const estrenoBadge = n.tomo === 1 ? `<span class="text-[10px] font-extrabold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 px-1.5 py-0.5 rounded">NUEVA SERIE #1</span>` : '';
+    return `
+      <div class="flex items-center justify-between gap-3 p-3 rounded-2xl bg-slate-800/70 border border-slate-700/70">
+        <div class="min-w-0 flex-1">
+          <div class="flex items-center gap-1.5 flex-wrap">
+            ${estrenoBadge}
+            <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-700 text-slate-300">${esc(n.editorial)}</span>
+            <span class="text-[11px] text-slate-400">${n.fecha}</span>
+          </div>
+          <p class="font-bold text-sm text-white truncate mt-1">${esc(n.serie)} <span class="text-rose-400">#${n.tomo}</span></p>
+          <p class="text-xs text-slate-400 mt-0.5">${p > 0 ? p.toFixed(2).replace('.', ',') + ' €' : 'PVP pendiente'}</p>
+        </div>
+        <button onclick="toggleSeguirSerie(${n.serie_id})"
+          class="shrink-0 px-3 py-2 rounded-xl text-xs font-bold transition ${siguiendo ? 'bg-slate-700 text-emerald-400' : 'bg-white text-slate-900 hover:bg-slate-200'}">
+          ${siguiendo ? '✓ Siguiendo' : '+ Seguir'}
+        </button>
+      </div>`;
+  }).join('');
+}
+
+function renderMisSeries() {
+  const q = normalizar(document.getElementById('buscador-series').value);
+  let lista = state.series.filter(s => s.siguiendo);
+  if (q) lista = lista.filter(s => normalizar(s.titulo + ' ' + s.editorial).includes(q));
+
+  if (filtroSeries === 'proximas') lista = lista.filter(s => s.pubEs === 0 && s.tengo.length === 0);
+  else if (filtroSeries === 'faltan') lista = lista.filter(s => Math.max(s.pubEs, s.tengo.length) > s.tengo.length);
+  else if (filtroSeries === 'aldia') lista = lista.filter(s => s.pubEs > 0 && s.tengo.length >= s.pubEs);
+
+  document.getElementById('contador-series').textContent = `Mostrando ${lista.length} series`;
+  const cont = document.getElementById('lista-mis-series');
+  if (!lista.length) {
+    cont.innerHTML = `<div class="text-center py-8 text-xs text-slate-400 bg-slate-800/40 rounded-2xl border border-slate-800">No hay series que coincidan con este filtro.</div>`;
+    return;
+  }
+
+  cont.innerHTML = lista.map(s => {
+    const totalPub = Math.max(s.pubEs, s.tengo.length);
+    const faltan = Math.max(0, totalPub - s.tengo.length);
+    let badge = '';
+    if (totalPub === 0) badge = `<span class="text-[10px] bg-indigo-500/20 text-indigo-300 px-2 py-0.5 rounded-full font-semibold">Próximo estreno</span>`;
+    else if (faltan > 0) badge = `<span class="text-[10px] bg-amber-500/20 text-amber-300 px-2 py-0.5 rounded-full font-semibold">Faltan ${faltan} (${s.tengo.length}/${totalPub})</span>`;
+    else badge = `<span class="text-[10px] bg-emerald-500/20 text-emerald-300 px-2 py-0.5 rounded-full font-semibold">Al día (${s.tengo.length}/${totalPub})</span>`;
+
+    return `
+      <div onclick="abrirSerie(${s.id})" class="p-3 rounded-2xl bg-slate-800/70 border border-slate-700/70 flex items-center justify-between gap-3 cursor-pointer active:scale-[0.99] transition">
+        <div class="min-w-0 flex-1">
+          <p class="font-bold text-sm text-white truncate">${esc(s.titulo)}</p>
+          <p class="text-[11px] text-slate-400 mt-0.5">${esc(s.editorial)} · ${esc(s.estado || 'Abierta')}</p>
+        </div>
+        <div class="shrink-0">${badge}</div>
+      </div>`;
+  }).join('');
+}
+
+async function toggleTomoComprado(tomoId) {
+  const item = state.novedadesSemana.find(n => n.id === tomoId);
+  if (!item) return;
+  item.tengo = !item.tengo;
+  const serie = state.series.find(s => s.id === item.serie_id);
+  if (serie) {
+    if (item.tengo && !serie.tengo.includes(item.tomo)) serie.tengo.push(item.tomo);
+    if (!item.tengo) serie.tengo = serie.tengo.filter(x => x !== item.tomo);
+    if (item.tengo && item.tomo > serie.pubEs) serie.pubEs = item.tomo;
+    serie.pubEs = Math.max(serie.pubEs, serie.tengo.length);
+  }
+  if (sbClient) await sbClient.from('tomos').update({ tengo: item.tengo }).eq('id', tomoId);
+  else guardarEstadoLocal();
+  renderSemana();
+  renderMisSeries();
+}
+
+async function toggleSeguirSerie(serieId) {
+  const serie = state.series.find(s => s.id === serieId);
+  if (!serie) return;
+  serie.siguiendo = !serie.siguiendo;
+  if (sbClient) await sbClient.from('series').update({ siguiendo: serie.siguiendo }).eq('id', serieId);
+  else guardarEstadoLocal();
+  renderTodo();
+}
+
+async function abrirSerie(serieId) {
+  const s = state.series.find(x => x.id === serieId);
+  if (!s) return;
+  const totalPub = Math.max(s.pubEs, s.tengo.length);
+  document.getElementById('modal-titulo').textContent = s.titulo;
+  document.getElementById('modal-sub').textContent = `${s.editorial} · ${totalPub} publicados en España`;
+
+  let tomos = [];
+  if (sbClient) {
+    const { data } = await sbClient.from('tomos').select('id, numero_tomo, tengo').eq('serie_id', serieId).order('numero_tomo');
+    tomos = data || [];
+  } else {
+    const maxN = Math.max(totalPub, ...(s.tengo.length ? s.tengo : [0]));
+    tomos = rangeArr(1, maxN).map(n => ({ id: null, numero_tomo: n, tengo: s.tengo.includes(n) }));
+  }
+
+  const faltanNums = tomos.filter(t => !t.tengo).map(t => '#' + t.numero_tomo);
+  document.getElementById('modal-faltan-txt').textContent = faltanNums.length
+    ? `Te faltan (${faltanNums.length}): ${faltanNums.join(', ')}`
+    : (tomos.length ? '¡La llevas al día!' : '');
+
+  const grid = document.getElementById('modal-tomos-grid');
+  grid.innerHTML = tomos.length ? tomos.map(t => `
+    <button onclick="toggleTomoDetalle(${s.id}, ${t.numero_tomo}, ${t.id})"
+      class="py-2 rounded-xl text-xs font-bold border transition ${t.tengo ? 'bg-emerald-600 border-emerald-500 text-white' : 'bg-slate-800 border-slate-700 text-slate-400'}">
+      #${t.numero_tomo}
+    </button>`).join('') : `<p class="col-span-5 text-xs text-slate-400 py-4 text-center">Todavía no han salido tomos en España.</p>`;
+
+  document.getElementById('modal-serie').classList.remove('hidden');
+}
+
+async function toggleTomoDetalle(serieId, numTomo, tomoDbId) {
+  const s = state.series.find(x => x.id === serieId);
+  if (!s) return;
+  const yaTengo = s.tengo.includes(numTomo);
+  if (yaTengo) s.tengo = s.tengo.filter(n => n !== numTomo);
+  else {
+    s.tengo.push(numTomo);
+    if (numTomo > s.pubEs) s.pubEs = numTomo;
+  }
+  s.pubEs = Math.max(s.pubEs, s.tengo.length);
+  state.novedadesSemana.forEach(n => {
+    if (n.serie_id === serieId && n.tomo === numTomo) n.tengo = !yaTengo;
+  });
+
+  if (sbClient && tomoDbId) await sbClient.from('tomos').update({ tengo: !yaTengo }).eq('id', tomoDbId);
+  else guardarEstadoLocal();
+  abrirSerie(serieId);
+  renderSemana();
+  renderMisSeries();
+}
+
+function cerrarModal() { document.getElementById('modal-serie').classList.add('hidden'); }
+
+function expandirRangos(txt) {
+  if (!txt || String(txt).trim() === '0') return [];
+  const res = new Set();
+  String(txt).split(',').forEach(p => {
+    p = p.trim();
+    if (p.includes('-')) {
+      const [a, b] = p.split('-').map(x => parseInt(x.trim(), 10));
+      if (!isNaN(a) && !isNaN(b)) for (let i = a; i <= b; i++) res.add(i);
+    } else {
+      const n = parseInt(p, 10);
+      if (!isNaN(n)) res.add(n);
+    }
+  });
+  return [...res];
+}
+
+function procesarFilasTabla(rows, origenLabel, saltarAPestana) {
+  if (!rows || rows.length < 2) return alert('La hoja parece estar vacía.');
+  const headerIdx = rows.findIndex(r => r.some(c => normalizar(c) === 'manga'));
+  if (headerIdx === -1) return alert('No encuentro la columna "Manga" en tu hoja.');
+
+  const headersNorm = rows[headerIdx].map(h => normalizar(h));
+  const findCol = part => headersNorm.findIndex(h => h === part || h.includes(part));
+
+  const cManga = findCol('manga');
+  const cTengo = findCol('tengo');
+  const cPubEs = findCol('publicados esp');
+  const cEstado = findCol('terminada');
+  const cEd = findCol('editorial');
+  const cPvp5 = headersNorm.findIndex(h => h.includes('pvp 5'));
+  const cPvp = headersNorm.findIndex(h => h === 'pvp');
+
+  const nuevasSeries = [];
+  rows.slice(headerIdx + 1).forEach((r, i) => {
+    const titulo = (r[cManga] || '').trim();
+    if (!titulo) return;
+    const tengoArr = expandirRangos(cTengo >= 0 ? r[cTengo] : '');
+    const pubEsRaw = (cPubEs >= 0 ? (r[cPubEs] || '0') : '0').trim();
+    let pubEs = 0;
+    if (pubEsRaw.includes(',')) {
+      const partes = pubEsRaw.split(',').map(x => parseInt(x.trim(), 10)).filter(n => !isNaN(n));
+      pubEs = partes.length ? partes[0] + (partes.length - 1) : 0;
+    } else {
+      pubEs = parseInt(pubEsRaw, 10) || 0;
+    }
+    pubEs = Math.max(pubEs, tengoArr.length);
+
+    const pvp = cPvp >= 0 ? (parseFloat(String(r[cPvp] || '0').replace(',', '.')) || 0) : 0;
+    const pvp5 = cPvp5 >= 0 ? (parseFloat(String(r[cPvp5] || '0').replace(',', '.')) || +(pvp * 0.95).toFixed(2)) : +(pvp * 0.95).toFixed(2);
+
+    nuevasSeries.push({
+      id: i + 1,
+      titulo,
+      editorial: (cEd >= 0 ? (r[cEd] || 'Sin editorial') : 'Sin editorial').trim(),
+      estado: (cEstado >= 0 ? (r[cEstado] || 'Abierta') : 'Abierta').trim(),
+      pubEs,
+      pvp,
+      pvp5,
+      siguiendo: true,
+      tengo: tengoArr
+    });
+  });
+
+  state.cargadoDesdeUsuario = true;
+  state.series = nuevasSeries;
+
+  const hoyISO = new Date().toISOString().slice(0, 10);
+  state.novedadesSemana.forEach(nov => {
+    const match = state.series.find(s => normalizar(s.titulo) === normalizar(nov.serie));
+    if (match) {
+      nov.serie_id = match.id;
+      nov.tengo = match.tengo.includes(nov.tomo);
+      if (nov.fecha <= hoyISO && nov.tomo > match.pubEs) {
+        match.pubEs = nov.tomo;
+      }
+    } else {
+      const nuevoId = state.series.length + 1;
+      state.series.push({ id: nuevoId, titulo: nov.serie, editorial: nov.editorial, estado: 'Abierta', pubEs: 1, pvp: nov.pvp, pvp5: nov.pvp5, siguiendo: false, tengo: [] });
+      nov.serie_id = nuevoId;
+    }
+  });
+
+  guardarEstadoLocal();
+  document.getElementById('modo-badge').textContent = `${origenLabel} (${nuevasSeries.length} series)`;
+  document.getElementById('modo-badge').className = 'text-[11px] text-emerald-400 font-medium truncate';
+  if (saltarAPestana) irTab('series');
+  else renderTodo();
+}
+
+function conectarGoogleDesdeInput() {
+  const url = document.getElementById('gs-url').value.trim();
+  if (!url) return alert('Pega el enlace de tu Google Sheet');
+  cargarGoogleSheet(url, false);
+}
+
+function sincronizarGoogleAhora() {
+  const url = localStorage.getItem('mt_gsheet_url');
+  if (url) cargarGoogleSheet(url, true);
+}
+
+function desconectarGoogle() {
+  localStorage.removeItem('mt_gsheet_url');
+  document.getElementById('gs-url').value = '';
+  document.getElementById('btn-sync-gs').classList.add('hidden');
+  alert('Enlace de Google Sheets quitado.');
+}
+
+function cargarGoogleSheet(url, silencioso) {
+  const mId = url.match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);
+  if (!mId) {
+    if (!silencioso) alert('El enlace no parece de Google Sheets. Asegúrate de copiar la URL completa.');
+    return;
+  }
+  const sheetId = mId[1];
+  const mGid = url.match(/[#&?]gid=(\d+)/);
+  const gidParam = mGid ? `&gid=${mGid[1]}` : '';
+
+  localStorage.setItem('mt_gsheet_url', url);
+  document.getElementById('btn-sync-gs').classList.remove('hidden');
+
+  const viejo = document.getElementById('gsheet-jsonp');
+  if (viejo) viejo.remove();
+
+  clearTimeout(gsTimeout);
+  gsTimeout = setTimeout(() => {
+    if (!silencioso) alert('No se pudo leer la hoja. Comprueba en Google Sheets que "Compartir" está en "Cualquier persona con el enlace (Lector)".');
+  }, 8000);
+
+  window.cbGoogleSheet = function(json) {
+    clearTimeout(gsTimeout);
+    if (!json || !json.table || !json.table.rows) return;
+    const rows = json.table.rows.map(row =>
+      (row.c || []).map(cell => {
+        if (!cell) return '';
+        if (cell.f !== undefined && cell.f !== null) return String(cell.f);
+        if (cell.v !== undefined && cell.v !== null) return String(cell.v);
+        return '';
+      })
+    );
+    const colsLabels = (json.table.cols || []).map(c => c && c.label ? String(c.label) : '');
+    if (colsLabels.some(l => normalizar(l) === 'manga')) {
+      rows.unshift(colsLabels);
+    }
+    procesarFilasTabla(rows, 'Google Sheets', !silencioso);
+  };
+
+  const s = document.createElement('script');
+  s.id = 'gsheet-jsonp';
+  s.src = `https://docs.google.com/spreadsheets/d/${sheetId}/gviz/tq?tqx=out:json;responseHandler:cbGoogleSheet&headers=0${gidParam}&_=${Date.now()}`;
+  document.body.appendChild(s);
+}
+
+function detectarSeparador(primeraLinea) {
+  return (primeraLinea.match(/;/g) || []).length > (primeraLinea.match(/,/g) || []).length ? ';' : ',';
+}
+function parseCSV(text, sep) {
+  const rows = []; let row = [], val = '', inQuotes = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i], next = text[i + 1];
+    if (inQuotes) {
+      if (c === '"' && next === '"') { val += '"'; i++; }
+      else if (c === '"') inQuotes = false;
+      else val += c;
+    } else {
+      if (c === '"') inQuotes = true;
+      else if (c === sep) { row.push(val); val = ''; }
+      else if (c === '\n' || c === '\r') {
+        if (c === '\r' && next === '\n') i++;
+        row.push(val); rows.push(row); row = []; val = '';
+      } else val += c;
+    }
+  }
+  if (val.length || row.length) { row.push(val); rows.push(row); }
+  return rows;
+}
+function cargarCSVLocal(ev) {
+  const file = ev.target.files[0];
+  if (!file) return;
+  const leer = (enc, cb) => { const r = new FileReader(); r.onload = e => cb(e.target.result); r.readAsText(file, enc); };
+  leer('utf-8', txt => {
+    const usar = txt.includes('\uFFFD') ? null : txt;
+    if (usar !== null) {
+      const clean = usar.replace(/^\uFEFF/, '');
+      procesarFilasTabla(parseCSV(clean, detectarSeparador(clean.split(/\r?\n/)[0] || '')), 'CSV local', true);
+    } else {
+      leer('windows-1252', txt2 => {
+        const clean = txt2.replace(/^\uFEFF/, '');
+        procesarFilasTabla(parseCSV(clean, detectarSeparador(clean.split(/\r?\n/)[0] || '')), 'CSV local', true);
+      });
+    }
+  });
+}
+
+function guardarSupabase() {
+  const url = document.getElementById('sb-url').value.trim();
+  const key = document.getElementById('sb-key').value.trim();
+  if (!url || !key) return alert('Introduce URL y Key');
+  localStorage.setItem('mt_sb_url', url);
+  localStorage.setItem('mt_sb_key', key);
+  conectarSupabase(url, key);
+}
+function desconectarSupabase() {
+  localStorage.removeItem('mt_sb_url');
+  localStorage.removeItem('mt_sb_key');
+  location.reload();
+}
+async function conectarSupabase(url, key) {
+  sbClient = window.supabase.createClient(url, key);
+  document.getElementById('modo-badge').textContent = 'Conectado a Supabase';
+  document.getElementById('modo-badge').className = 'text-[11px] text-emerald-400 font-medium truncate';
+
+  const { data: seriesData } = await sbClient.from('series').select('id, titulo, estado_publicacion, publicados_espana, pvp_habitual, pvp_5_dto, siguiendo, editoriales(nombre)').order('titulo');
+  if (seriesData) {
+    state.series = seriesData.map(s => ({
+      id: s.id, titulo: s.titulo, editorial: s.editoriales?.nombre || 'Editorial',
+      estado: s.estado_publicacion, pubEs: s.publicados_espana || 0,
+      pvp: s.pvp_habitual || 0, pvp5: s.pvp_5_dto || 0,
+      siguiendo: s.siguiendo, tengo: rangeArr(1, s.publicados_espana || 0)
+    }));
+  }
+  await cargarSemanaSupabase();
+  irTab('semana');
+}
+async function cargarSemanaSupabase() {
+  const rango = getRangoSemana(offsetDias);
+  const { data } = await sbClient
+    .from('tomos')
+    .select('id, numero_tomo, pvp, pvp_5_dto, fecha_salida, tengo, estado_lanzamiento, series!inner(id, titulo, siguiendo, pvp_habitual, pvp_5_dto, editoriales(nombre))')
+    .gte('fecha_salida', rango.lunesISO).lte('fecha_salida', rango.domingoISO);
+  if (data) {
+    state.novedadesSemana = data.map(t => ({
+      id: t.id, serie_id: t.series.id, serie: t.series.titulo,
+      editorial: t.series.editoriales?.nombre || 'Editorial', tomo: t.numero_tomo,
+      fecha: t.fecha_salida, pvp: t.pvp || t.series.pvp_habitual || 0,
+      pvp5: t.pvp_5_dto || t.series.pvp_5_dto || 0, tengo: t.tengo, estado: t.estado_lanzamiento
+    }));
+  }
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  const sbUrl = localStorage.getItem('mt_sb_url');
+  const sbKey = localStorage.getItem('mt_sb_key');
+  const gsUrl = localStorage.getItem('mt_gsheet_url');
+
+  if (sbUrl && sbKey) {
+    document.getElementById('sb-url').value = sbUrl;
+    document.getElementById('sb-key').value = sbKey;
+    conectarSupabase(sbUrl, sbKey);
+    return;
+  }
+
+  const localGuardado = localStorage.getItem('mt_local_data');
+  if (localGuardado) {
+    try {
+      state = JSON.parse(localGuardado);
+      const total = state.series.filter(s => s.siguiendo).length;
+      document.getElementById('modo-badge').textContent = `Tu lista (${total} series)`;
+      document.getElementById('modo-badge').className = 'text-[11px] text-emerald-400 font-medium truncate';
+    } catch(e) {}
+  }
+
+  sincronizarPubEsConNovedades();
+  renderTodo();
+
+  if (gsUrl) {
+    document.getElementById('gs-url').value = gsUrl;
+    document.getElementById('btn-sync-gs').classList.remove('hidden');
+    cargarGoogleSheet(gsUrl, true);
+  }
+});
+</script>
+</body>
+</html>
