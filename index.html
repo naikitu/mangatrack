@@ -87,8 +87,14 @@
 
     <!-- TAB 3: MIS SERIES -->
     <section id="tab-series" class="hidden space-y-3">
-      <input id="buscador-series" oninput="renderMisSeries()" type="search" placeholder="Buscar serie o editorial..."
-        class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-slate-400 focus:outline-none focus:border-rose-500" />
+      <div class="flex gap-2">
+        <input id="buscador-series" oninput="renderMisSeries()" type="search" placeholder="Buscar serie o editorial..."
+          class="flex-1 bg-slate-800 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-slate-400 focus:outline-none focus:border-rose-500" />
+        <button onclick="abrirModalNuevaSerie()"
+          class="shrink-0 bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold px-3.5 rounded-xl">
+          + Nueva
+        </button>
+      </div>
 
       <div class="flex gap-1.5 overflow-x-auto pb-1">
         <button onclick="setFiltroSeries('todas')" data-fs="todas" class="fs-btn px-3 py-1 rounded-full text-xs font-semibold bg-rose-600 text-white shrink-0">Todas</button>
@@ -148,17 +154,64 @@
 
   <!-- MODAL DETALLE SERIE -->
   <div id="modal-serie" class="hidden fixed inset-0 z-40 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center">
-    <div class="bg-slate-900 border border-slate-700 w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 max-h-[85vh] flex flex-col">
+    <div class="bg-slate-900 border border-slate-700 w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 max-h-[88vh] flex flex-col">
       <div class="flex justify-between items-start gap-3 mb-2">
-        <div>
-          <h3 id="modal-titulo" class="text-base font-bold text-white"></h3>
+        <div class="min-w-0">
+          <h3 id="modal-titulo" class="text-base font-bold text-white truncate"></h3>
           <p id="modal-sub" class="text-xs text-slate-400 mt-0.5"></p>
         </div>
         <button onclick="cerrarModal()" class="text-slate-400 hover:text-white text-xl leading-none px-2">&times;</button>
       </div>
+
+      <!-- Control rápido de publicados en España -->
+      <div class="flex items-center justify-between bg-slate-800/80 border border-slate-700 rounded-xl p-2.5 mb-2 gap-2">
+        <span class="text-xs text-slate-300 font-medium">Publicados ES:</span>
+        <div class="flex items-center gap-1.5">
+          <button onclick="ajustarPublicados(-1)" class="w-7 h-7 rounded-lg bg-slate-700 hover:bg-slate-600 text-white font-bold text-sm">-</button>
+          <button onclick="editarPublicadosTexto()" id="modal-pub-num" class="min-w-[2.5rem] px-2 h-7 rounded-lg bg-slate-900 border border-slate-700 text-xs font-bold text-white">0</button>
+          <button onclick="ajustarPublicados(1)" class="w-7 h-7 rounded-lg bg-slate-700 hover:bg-slate-600 text-white font-bold text-sm">+</button>
+        </div>
+        <button onclick="marcarTodosModal()" class="text-[11px] bg-emerald-600/20 text-emerald-300 border border-emerald-600/40 px-2.5 py-1.5 rounded-lg font-semibold">
+          Marcar todos
+        </button>
+      </div>
+
       <p id="modal-faltan-txt" class="text-xs text-amber-300 font-medium mb-2"></p>
-      <p class="text-[11px] text-slate-400 mb-2">Toca un tomo para marcar/desmarcar si lo tienes:</p>
-      <div id="modal-tomos-grid" class="grid grid-cols-5 gap-2 overflow-y-auto py-1"></div>
+      <p class="text-[11px] text-slate-400 mb-2">Toca cada tomo para marcar si lo tienes (incluso sueltos):</p>
+      <div id="modal-tomos-grid" class="grid grid-cols-5 gap-2 overflow-y-auto py-1 flex-1"></div>
+
+      <div class="pt-3 mt-2 border-t border-slate-800 flex justify-end">
+        <button id="modal-btn-seguir" onclick="toggleSeguirDesdeModal()" class="text-xs text-rose-400 font-semibold px-2 py-1">
+          Dejar de seguir
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL NUEVA SERIE MANUAL -->
+  <div id="modal-nueva-serie" class="hidden fixed inset-0 z-40 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center">
+    <div class="bg-slate-900 border border-slate-700 w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 space-y-3">
+      <div class="flex justify-between items-center">
+        <h3 class="text-base font-bold text-white">Añadir serie manualmente</h3>
+        <button onclick="cerrarModalNuevaSerie()" class="text-slate-400 hover:text-white text-xl leading-none px-2">&times;</button>
+      </div>
+      <div class="space-y-2.5">
+        <input id="ns-titulo" type="text" placeholder="Título del manga (ej. Undead Unluck)"
+          class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-xs text-white" />
+        <input id="ns-editorial" type="text" placeholder="Editorial (ej. Panini Manga)"
+          class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-xs text-white" />
+        <div class="grid grid-cols-2 gap-2">
+          <input id="ns-pub" type="number" min="0" placeholder="Publicados en España (ej. 25)"
+            class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-xs text-white" />
+          <input id="ns-pvp" type="text" placeholder="PVP € (ej. 9,95)"
+            class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-xs text-white" />
+        </div>
+        <input id="ns-tengo" type="text" placeholder="Tomos que tienes (ej. 1-5, 12 o dejar vacío)"
+          class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-xs text-white" />
+      </div>
+      <button onclick="guardarNuevaSerieManual()" class="w-full bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold py-3 rounded-xl">
+        Guardar serie
+      </button>
     </div>
   </div>
 
@@ -191,6 +244,7 @@ let tabActual = 'semana';
 let offsetDias = 0;
 let sbClient = null;
 let gsTimeout = null;
+let serieAbiertaId = null;
 
 let state = {
   cargadoDesdeUsuario: false,
@@ -213,7 +267,7 @@ function normalizar(t) {
     .replace(/\((devir|norma|planeta|tomos)\)/gi, "").replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
 }
 function guardarEstadoLocal() {
-  if (!sbClient && state.cargadoDesdeUsuario) {
+  if (!sbClient && (state.cargadoDesdeUsuario || state.series.some(s => s.agregadaEnApp))) {
     localStorage.setItem('mt_local_data', JSON.stringify(state));
   }
 }
@@ -240,6 +294,19 @@ function enlazarNovedadesConSeries() {
   const mapaSeries = new Map();
   let maxId = 0;
 
+  // Calcular para cada serie cuál es el mínimo tomo futuro y máximo tomo ya publicado
+  const statsPorSerie = new Map();
+  state.novedadesSemana.forEach(nov => {
+    const clave = normalizar(nov.serie);
+    if (!statsPorSerie.has(clave)) statsPorSerie.set(clave, { maxPast: 0, minFuture: Infinity });
+    const st = statsPorSerie.get(clave);
+    if (nov.fecha <= hoyISO) {
+      if (nov.tomo > st.maxPast) st.maxPast = nov.tomo;
+    } else {
+      if (nov.tomo < st.minFuture) st.minFuture = nov.tomo;
+    }
+  });
+
   state.series.forEach(s => {
     if (s.id > maxId) maxId = s.id;
     mapaSeries.set(normalizar(s.titulo), s);
@@ -247,8 +314,10 @@ function enlazarNovedadesConSeries() {
 
   state.novedadesSemana.forEach(nov => {
     const clave = normalizar(nov.serie);
-    let match = mapaSeries.get(clave);
+    const st = statsPorSerie.get(clave);
+    const pubMinimo = st ? Math.max(st.maxPast, st.minFuture < Infinity ? st.minFuture - 1 : 0) : 0;
 
+    let match = mapaSeries.get(clave);
     if (match) {
       nov.serie_id = match.id;
       nov.tengo = match.tengo.includes(nov.tomo);
@@ -256,9 +325,7 @@ function enlazarNovedadesConSeries() {
         nov.pvp = match.pvp;
         nov.pvp5 = match.pvp5 || +(match.pvp * 0.95).toFixed(2);
       }
-      if (nov.fecha <= hoyISO && nov.tomo > match.pubEs) {
-        match.pubEs = nov.tomo;
-      }
+      if (pubMinimo > match.pubEs) match.pubEs = pubMinimo;
     } else {
       maxId++;
       const nueva = {
@@ -266,7 +333,7 @@ function enlazarNovedadesConSeries() {
         titulo: nov.serie,
         editorial: nov.editorial,
         estado: "Abierta",
-        pubEs: nov.fecha <= hoyISO ? nov.tomo : 0,
+        pubEs: pubMinimo,
         pvp: nov.pvp || 0,
         pvp5: nov.pvp5 || (nov.pvp ? +(nov.pvp * 0.95).toFixed(2) : 0),
         siguiendo: false,
@@ -279,7 +346,8 @@ function enlazarNovedadesConSeries() {
   });
 
   state.series.forEach(s => {
-    if (s.tengo.length > s.pubEs) s.pubEs = s.tengo.length;
+    const maxTengo = s.tengo.length ? Math.max(...s.tengo) : 0;
+    s.pubEs = Math.max(s.pubEs, s.tengo.length, maxTengo);
   });
 }
 
@@ -493,6 +561,7 @@ async function toggleTomoComprado(tomoId) {
     if (!item.tengo) serie.tengo = serie.tengo.filter(x => x !== item.tomo);
     if (item.tengo && item.tomo > serie.pubEs) serie.pubEs = item.tomo;
     serie.pubEs = Math.max(serie.pubEs, serie.tengo.length);
+    serie.agregadaEnApp = true;
   }
   if (sbClient) await sbClient.from('tomos').update({ tengo: item.tengo }).eq('id', tomoId);
   else guardarEstadoLocal();
@@ -504,30 +573,35 @@ async function toggleSeguirSerie(serieId) {
   const serie = state.series.find(s => s.id === serieId);
   if (!serie) return;
   serie.siguiendo = !serie.siguiendo;
+  serie.agregadaEnApp = true;
   if (sbClient) await sbClient.from('series').update({ siguiendo: serie.siguiendo }).eq('id', serieId);
   else guardarEstadoLocal();
   renderTodo();
 }
 
 async function abrirSerie(serieId) {
+  serieAbiertaId = serieId;
   const s = state.series.find(x => x.id === serieId);
   if (!s) return;
-  const totalPub = Math.max(s.pubEs, s.tengo.length);
+  const totalPub = Math.max(s.pubEs, s.tengo.length, ...(s.tengo.length ? [Math.max(...s.tengo)] : [0]));
+  s.pubEs = totalPub;
+
   document.getElementById('modal-titulo').textContent = s.titulo;
   document.getElementById('modal-sub').textContent = `${s.editorial} · ${totalPub} publicados en España`;
+  document.getElementById('modal-pub-num').textContent = totalPub;
+  document.getElementById('modal-btn-seguir').textContent = s.siguiendo ? 'Dejar de seguir' : '+ Seguir serie';
 
   let tomos = [];
   if (sbClient) {
     const { data } = await sbClient.from('tomos').select('id, numero_tomo, tengo').eq('serie_id', serieId).order('numero_tomo');
     tomos = data || [];
   } else {
-    const maxN = Math.max(totalPub, ...(s.tengo.length ? s.tengo : [0]));
-    tomos = rangeArr(1, maxN).map(n => ({ id: null, numero_tomo: n, tengo: s.tengo.includes(n) }));
+    tomos = rangeArr(1, totalPub).map(n => ({ id: null, numero_tomo: n, tengo: s.tengo.includes(n) }));
   }
 
   const faltanNums = tomos.filter(t => !t.tengo).map(t => '#' + t.numero_tomo);
   document.getElementById('modal-faltan-txt').textContent = faltanNums.length
-    ? `Te faltan (${faltanNums.length}): ${faltanNums.join(', ')}`
+    ? `Te faltan (${faltanNums.length}): ${faltanNums.slice(0, 20).join(', ')}${faltanNums.length > 20 ? '...' : ''}`
     : (tomos.length ? '¡La llevas al día!' : '');
 
   const grid = document.getElementById('modal-tomos-grid');
@@ -535,9 +609,57 @@ async function abrirSerie(serieId) {
     <button onclick="toggleTomoDetalle(${s.id}, ${t.numero_tomo}, ${t.id})"
       class="py-2 rounded-xl text-xs font-bold border transition ${t.tengo ? 'bg-emerald-600 border-emerald-500 text-white' : 'bg-slate-800 border-slate-700 text-slate-400'}">
       #${t.numero_tomo}
-    </button>`).join('') : `<p class="col-span-5 text-xs text-slate-400 py-4 text-center">Todavía no han salido tomos en España.</p>`;
+    </button>`).join('') : `<p class="col-span-5 text-xs text-slate-400 py-4 text-center">Pon arriba el número de tomos publicados (+) si ya lleva tomos en España.</p>`;
 
   document.getElementById('modal-serie').classList.remove('hidden');
+}
+
+function ajustarPublicados(delta) {
+  const s = state.series.find(x => x.id === serieAbiertaId);
+  if (!s) return;
+  const nuevo = Math.max(0, s.pubEs + delta);
+  s.pubEs = nuevo;
+  s.tengo = s.tengo.filter(n => n <= nuevo);
+  s.agregadaEnApp = true;
+  guardarEstadoLocal();
+  abrirSerie(serieAbiertaId);
+  renderMisSeries();
+}
+
+function editarPublicadosTexto() {
+  const s = state.series.find(x => x.id === serieAbiertaId);
+  if (!s) return;
+  const res = prompt(`¿Cuántos tomos hay publicados en España de "${s.titulo}"?`, s.pubEs);
+  if (res === null) return;
+  const nuevo = parseInt(res, 10);
+  if (isNaN(nuevo) || nuevo < 0) return;
+  s.pubEs = nuevo;
+  s.tengo = s.tengo.filter(n => n <= nuevo);
+  s.agregadaEnApp = true;
+  guardarEstadoLocal();
+  abrirSerie(serieAbiertaId);
+  renderMisSeries();
+}
+
+function marcarTodosModal() {
+  const s = state.series.find(x => x.id === serieAbiertaId);
+  if (!s || s.pubEs === 0) return;
+  const todosMarcados = s.tengo.length >= s.pubEs;
+  s.tengo = todosMarcados ? [] : rangeArr(1, s.pubEs);
+  s.agregadaEnApp = true;
+  state.novedadesSemana.forEach(n => {
+    if (n.serie_id === s.id) n.tengo = s.tengo.includes(n.tomo);
+  });
+  guardarEstadoLocal();
+  abrirSerie(serieAbiertaId);
+  renderSemana();
+  renderMisSeries();
+}
+
+function toggleSeguirDesdeModal() {
+  if (!serieAbiertaId) return;
+  toggleSeguirSerie(serieAbiertaId);
+  cerrarModal();
 }
 
 async function toggleTomoDetalle(serieId, numTomo, tomoDbId) {
@@ -550,6 +672,7 @@ async function toggleTomoDetalle(serieId, numTomo, tomoDbId) {
     if (numTomo > s.pubEs) s.pubEs = numTomo;
   }
   s.pubEs = Math.max(s.pubEs, s.tengo.length);
+  s.agregadaEnApp = true;
   state.novedadesSemana.forEach(n => {
     if (n.serie_id === serieId && n.tomo === numTomo) n.tengo = !yaTengo;
   });
@@ -562,6 +685,52 @@ async function toggleTomoDetalle(serieId, numTomo, tomoDbId) {
 }
 
 function cerrarModal() { document.getElementById('modal-serie').classList.add('hidden'); }
+
+// ================= MODAL NUEVA SERIE MANUAL =================
+function abrirModalNuevaSerie() {
+  document.getElementById('ns-titulo').value = '';
+  document.getElementById('ns-editorial').value = '';
+  document.getElementById('ns-pub').value = '';
+  document.getElementById('ns-pvp').value = '';
+  document.getElementById('ns-tengo').value = '';
+  document.getElementById('modal-nueva-serie').classList.remove('hidden');
+}
+function cerrarModalNuevaSerie() {
+  document.getElementById('modal-nueva-serie').classList.add('hidden');
+}
+function guardarNuevaSerieManual() {
+  const titulo = document.getElementById('ns-titulo').value.trim();
+  if (!titulo) return alert('Escribe al menos el título del manga.');
+  const editorial = document.getElementById('ns-editorial').value.trim() || 'Sin editorial';
+  const tengoArr = expandirRangos(document.getElementById('ns-tengo').value);
+  const pubInput = parseInt(document.getElementById('ns-pub').value, 10) || 0;
+  const maxTengo = tengoArr.length ? Math.max(...tengoArr) : 0;
+  const pubEs = Math.max(pubInput, tengoArr.length, maxTengo);
+  const pvp = parseFloat(document.getElementById('ns-pvp').value.replace(',', '.')) || 0;
+  const pvp5 = +(pvp * 0.95).toFixed(2);
+
+  const existente = state.series.find(s => normalizar(s.titulo) === normalizar(titulo));
+  if (existente) {
+    existente.siguiendo = true;
+    existente.editorial = editorial;
+    existente.pubEs = Math.max(existente.pubEs, pubEs);
+    existente.tengo = [...new Set([...existente.tengo, ...tengoArr])].sort((a,b) => a - b);
+    if (pvp > 0) { existente.pvp = pvp; existente.pvp5 = pvp5; }
+    existente.agregadaEnApp = true;
+  } else {
+    const maxId = state.series.reduce((m, s) => Math.max(m, s.id), 0);
+    state.series.unshift({
+      id: maxId + 1, titulo, editorial, estado: 'Abierta',
+      pubEs, pvp, pvp5, siguiendo: true, tengo: tengoArr, agregadaEnApp: true
+    });
+  }
+
+  state.cargadoDesdeUsuario = true;
+  enlazarNovedadesConSeries();
+  guardarEstadoLocal();
+  cerrarModalNuevaSerie();
+  renderTodo();
+}
 
 function expandirRangos(txt) {
   if (!txt || String(txt).trim() === '0') return [];
@@ -576,7 +745,7 @@ function expandirRangos(txt) {
       if (!isNaN(n)) res.add(n);
     }
   });
-  return [...res];
+  return [...res].sort((a, b) => a - b);
 }
 
 function procesarFilasTabla(rows, origenLabel, saltarAPestana) {
@@ -626,12 +795,22 @@ function procesarFilasTabla(rows, origenLabel, saltarAPestana) {
     });
   });
 
+  // Mantener series que el usuario siguió o añadió manualmente en la app
+  const clavesSheet = new Set(nuevasSeries.map(s => normalizar(s.titulo)));
+  let nextId = nuevasSeries.length + 1;
+  state.series.forEach(s => {
+    if ((s.siguiendo || s.tengo.length > 0) && s.agregadaEnApp && !clavesSheet.has(normalizar(s.titulo))) {
+      nuevasSeries.push({ ...s, id: nextId++ });
+    }
+  });
+
   state.cargadoDesdeUsuario = true;
   state.series = nuevasSeries;
   enlazarNovedadesConSeries();
 
   guardarEstadoLocal();
-  document.getElementById('modo-badge').textContent = `${origenLabel} (${nuevasSeries.length} series)`;
+  const totalSeguidas = nuevasSeries.filter(s => s.siguiendo).length;
+  document.getElementById('modo-badge').textContent = `${origenLabel} (${totalSeguidas} series)`;
   document.getElementById('modo-badge').className = 'text-[11px] text-emerald-400 font-medium truncate';
   if (saltarAPestana) irTab('series');
   else renderTodo();
@@ -642,19 +821,16 @@ function conectarGoogleDesdeInput() {
   if (!url) return alert('Pega el enlace de tu Google Sheet');
   cargarGoogleSheet(url, false);
 }
-
 function sincronizarGoogleAhora() {
   const url = localStorage.getItem('mt_gsheet_url');
   if (url) cargarGoogleSheet(url, true);
 }
-
 function desconectarGoogle() {
   localStorage.removeItem('mt_gsheet_url');
   document.getElementById('gs-url').value = '';
   document.getElementById('btn-sync-gs').classList.add('hidden');
   alert('Enlace de Google Sheets quitado.');
 }
-
 function cargarGoogleSheet(url, silencioso) {
   const mId = url.match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);
   if (!mId) {
