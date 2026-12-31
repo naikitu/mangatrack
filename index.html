@@ -25,7 +25,7 @@
       <p id="modo-badge" class="text-[11px] text-amber-400 font-medium truncate">Modo prueba (datos de ejemplo)</p>
     </div>
     <div class="flex items-center gap-1.5 shrink-0">
-      <button onclick="sincronizarGoogleAhora()" id="btn-sync-gs" class="hidden text-xs px-2.5 py-1.5 rounded-full border border-emerald-600/50 bg-emerald-600/20 text-emerald-300 font-semibold">
+      <button onclick="sincronizarAhora()" id="btn-sync-gs" class="hidden text-xs px-2.5 py-1.5 rounded-full border border-emerald-600/50 bg-emerald-600/20 text-emerald-300 font-semibold">
         🔄 Sync
       </button>
       <button onclick="toggleDescuento()" id="btn-dto"
@@ -109,14 +109,32 @@
 
     <!-- TAB 4: AJUSTES / DATOS -->
     <section id="tab-ajustes" class="hidden space-y-4">
-      <div class="bg-slate-800/70 border border-emerald-500/60 rounded-2xl p-4 space-y-3">
-        <h2 class="text-sm font-bold text-white">1. Leer directo desde Google Sheets (Recomendado)</h2>
-        <p class="text-xs text-slate-400">Pon tu hoja en <i>Compartir &rarr; Cualquier persona con el enlace (Lector)</i> y pega aquí la URL:</p>
+      <!-- OPCIÓN RECOMENDADA: APPS SCRIPT BIDIRECCIONAL -->
+      <div class="bg-slate-800/70 border border-emerald-500/70 rounded-2xl p-4 space-y-3">
+        <h2 class="text-sm font-bold text-white">1. Google Sheets (Lectura + Guardado automático)</h2>
+        <p class="text-xs text-slate-400">Pega aquí la URL acabada en <b>/exec</b> de tu Apps Script y tu PIN para que todo lo que marques se guarde en tu Excel:</p>
+        <input id="gas-url" type="url" placeholder="https://script.google.com/macros/s/.../exec"
+          class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
+        <input id="gas-pin" type="password" placeholder="Tu PIN (ej. 1234)"
+          class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
+        <div class="flex gap-2">
+          <button onclick="conectarAppsScriptInput()" class="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold py-2.5 rounded-xl">
+            Conectar y sincronizar
+          </button>
+          <button onclick="desconectarAppsScript()" class="px-3 bg-slate-700 text-slate-200 text-xs font-semibold rounded-xl">
+            Quitar
+          </button>
+        </div>
+      </div>
+
+      <!-- OPCIÓN SOLO LECTURA GOOGLE SHEETS -->
+      <div class="bg-slate-800/70 border border-slate-700 rounded-2xl p-4 space-y-3">
+        <h2 class="text-sm font-bold text-white">2. Enlace Google Sheets (Solo lectura)</h2>
         <input id="gs-url" type="url" placeholder="https://docs.google.com/spreadsheets/d/..."
           class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
         <div class="flex gap-2">
-          <button onclick="conectarGoogleDesdeInput()" class="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold py-2.5 rounded-xl">
-            Conectar y leer hoja
+          <button onclick="conectarGoogleDesdeInput()" class="flex-1 bg-slate-600 hover:bg-slate-500 text-white text-xs font-bold py-2.5 rounded-xl">
+            Leer hoja
           </button>
           <button onclick="desconectarGoogle()" class="px-3 bg-slate-700 text-slate-200 text-xs font-semibold rounded-xl">
             Quitar
@@ -124,29 +142,14 @@
         </div>
       </div>
 
+      <!-- OPCIÓN CSV -->
       <div class="bg-slate-800/70 border border-slate-700 rounded-2xl p-4 space-y-3">
-        <h2 class="text-sm font-bold text-white">2. O subir archivo .csv manualmente</h2>
+        <h2 class="text-sm font-bold text-white">3. O subir archivo .csv manualmente</h2>
         <input type="file" accept=".csv,text/csv" onchange="cargarCSVLocal(event)"
           class="block w-full text-xs text-slate-300 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-rose-600 file:text-white hover:file:bg-rose-500" />
         <button onclick="resetearDatosLocales()" class="text-[11px] text-slate-400 underline">
-          Borrar datos guardados y volver al ejemplo
+          Borrar datos guardados en este dispositivo
         </button>
-      </div>
-
-      <div class="bg-slate-800/70 border border-slate-700 rounded-2xl p-4 space-y-3">
-        <h2 class="text-sm font-bold text-white">3. Conectar con Supabase (Opcional)</h2>
-        <input id="sb-url" type="text" placeholder="https://xxxxx.supabase.co"
-          class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
-        <input id="sb-key" type="password" placeholder="anon public key"
-          class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
-        <div class="flex gap-2">
-          <button onclick="guardarSupabase()" class="flex-1 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold py-2.5 rounded-xl">
-            Conectar Supabase
-          </button>
-          <button onclick="desconectarSupabase()" class="px-3 bg-slate-700 text-slate-200 text-xs font-semibold rounded-xl">
-            Desconectar
-          </button>
-        </div>
       </div>
     </section>
 
@@ -163,7 +166,6 @@
         <button onclick="cerrarModal()" class="text-slate-400 hover:text-white text-xl leading-none px-2">&times;</button>
       </div>
 
-      <!-- Control rápido de publicados en España -->
       <div class="flex items-center justify-between bg-slate-800/80 border border-slate-700 rounded-xl p-2.5 mb-2 gap-2">
         <span class="text-xs text-slate-300 font-medium">Publicados ES:</span>
         <div class="flex items-center gap-1.5">
@@ -242,7 +244,6 @@ let soloEstrenos = false;
 let filtroSeries = 'todas';
 let tabActual = 'semana';
 let offsetDias = 0;
-let sbClient = null;
 let gsTimeout = null;
 let serieAbiertaId = null;
 
@@ -267,13 +268,15 @@ function normalizar(t) {
     .replace(/\((devir|norma|planeta|tomos)\)/gi, "").replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
 }
 function guardarEstadoLocal() {
-  if (!sbClient && (state.cargadoDesdeUsuario || state.series.some(s => s.agregadaEnApp))) {
+  if (state.cargadoDesdeUsuario || state.series.some(s => s.editadoLocal || s.agregadaEnApp)) {
     localStorage.setItem('mt_local_data', JSON.stringify(state));
   }
 }
 function resetearDatosLocales() {
   localStorage.removeItem('mt_local_data');
   localStorage.removeItem('mt_gsheet_url');
+  localStorage.removeItem('mt_gas_url');
+  localStorage.removeItem('mt_gas_pin');
   location.reload();
 }
 function getRangoSemana(offset) {
@@ -289,12 +292,101 @@ function getRangoSemana(offset) {
   return { lunesISO: iso(lunes), domingoISO: iso(domingo), label: `${fmt(lunes)} – ${fmt(domingo)}` };
 }
 
+function setBadge(texto, colorClass) {
+  const el = document.getElementById('modo-badge');
+  el.textContent = texto;
+  el.className = `text-[11px] font-medium truncate ${colorClass}`;
+}
+
+// ================= APPS SCRIPT BIDIRECCIONAL =================
+async function guardarEnAppsScript(serie) {
+  const gasUrl = localStorage.getItem('mt_gas_url');
+  const gasPin = localStorage.getItem('mt_gas_pin');
+  if (!gasUrl || !gasPin || !serie) return;
+
+  setBadge('Guardando en Google Sheets...', 'text-amber-300');
+  try {
+    const res = await fetch(gasUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({
+        action: 'guardar_serie',
+        pin: gasPin,
+        titulo: serie.titulo,
+        editorial: serie.editorial,
+        estado: serie.estado || 'Abierta',
+        pubEs: serie.pubEs,
+        tengo: serie.tengo,
+        pvp: serie.pvp || 0,
+        pvp5: serie.pvp5 || 0
+      })
+    });
+    const json = await res.json();
+    if (json.ok) {
+      serie.editadoLocal = false;
+      guardarEstadoLocal();
+      const total = state.series.filter(s => s.siguiendo).length;
+      setBadge(`✓ Guardado en Google Sheets (${total})`, 'text-emerald-400');
+    } else {
+      setBadge(`Error al guardar: ${json.error}`, 'text-rose-400');
+    }
+  } catch (e) {
+    setBadge('Sin conexión (guardado en móvil)', 'text-amber-400');
+  }
+}
+
+async function leerDesdeAppsScript(gasUrl, gasPin, silencioso) {
+  if (!silencioso) setBadge('Conectando con Google Sheets...', 'text-amber-300');
+  try {
+    const res = await fetch(gasUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action: 'leer', pin: gasPin })
+    });
+    const json = await res.json();
+    if (!json.ok) {
+      if (!silencioso) alert('Error de Apps Script: ' + (json.error || 'PIN incorrecto'));
+      return;
+    }
+    localStorage.setItem('mt_gas_url', gasUrl);
+    localStorage.setItem('mt_gas_pin', gasPin);
+    document.getElementById('btn-sync-gs').classList.remove('hidden');
+    procesarFilasTabla(json.rows, 'Google Sheets (Auto)', !silencioso, true);
+  } catch (e) {
+    if (!silencioso) alert('No se pudo conectar con Apps Script. Revisa la URL /exec y que el acceso esté en "Cualquier usuario".');
+  }
+}
+
+function conectarAppsScriptInput() {
+  const url = document.getElementById('gas-url').value.trim();
+  const pin = document.getElementById('gas-pin').value.trim();
+  if (!url || !pin) return alert('Pega la URL /exec de Apps Script y tu PIN');
+  leerDesdeAppsScript(url, pin, false);
+}
+
+function desconectarAppsScript() {
+  localStorage.removeItem('mt_gas_url');
+  localStorage.removeItem('mt_gas_pin');
+  document.getElementById('gas-url').value = '';
+  document.getElementById('gas-pin').value = '';
+  if (!localStorage.getItem('mt_gsheet_url')) document.getElementById('btn-sync-gs').classList.add('hidden');
+  alert('Apps Script desconectado.');
+}
+
+function sincronizarAhora() {
+  const gasUrl = localStorage.getItem('mt_gas_url');
+  const gasPin = localStorage.getItem('mt_gas_pin');
+  if (gasUrl && gasPin) return leerDesdeAppsScript(gasUrl, gasPin, true);
+  const gsUrl = localStorage.getItem('mt_gsheet_url');
+  if (gsUrl) cargarGoogleSheet(gsUrl, true);
+}
+
+// ================= ENLACE DE NOVEDADES =================
 function enlazarNovedadesConSeries() {
   const hoyISO = new Date().toISOString().slice(0, 10);
   const mapaSeries = new Map();
   let maxId = 0;
 
-  // Calcular para cada serie cuál es el mínimo tomo futuro y máximo tomo ya publicado
   const statsPorSerie = new Map();
   state.novedadesSemana.forEach(nov => {
     const clave = normalizar(nov.serie);
@@ -329,15 +421,10 @@ function enlazarNovedadesConSeries() {
     } else {
       maxId++;
       const nueva = {
-        id: maxId,
-        titulo: nov.serie,
-        editorial: nov.editorial,
-        estado: "Abierta",
-        pubEs: pubMinimo,
-        pvp: nov.pvp || 0,
+        id: maxId, titulo: nov.serie, editorial: nov.editorial, estado: "Abierta",
+        pubEs: pubMinimo, pvp: nov.pvp || 0,
         pvp5: nov.pvp5 || (nov.pvp ? +(nov.pvp * 0.95).toFixed(2) : 0),
-        siguiendo: false,
-        tengo: []
+        siguiendo: false, tengo: []
       };
       state.series.push(nueva);
       mapaSeries.set(clave, nueva);
@@ -362,11 +449,10 @@ async function cargarNovedadesEnVivo() {
       document.getElementById('novedades-status').textContent = `Catálogo semanal en vivo: ${lista.length} próximos lanzamientos cargados.`;
       renderTodo();
     }
-  } catch (e) {
-    console.log("Error cargando novedades.json:", e);
-  }
+  } catch (e) {}
 }
 
+// ================= NAVEGACIÓN Y RENDER =================
 function irTab(nombre) {
   tabActual = nombre;
   ['semana', 'todas', 'series', 'ajustes'].forEach(t => {
@@ -409,9 +495,8 @@ function setFiltroSeries(f) {
   renderMisSeries();
 }
 
-async function cambiarSemana(dias) {
+function cambiarSemana(dias) {
   offsetDias += dias;
-  if (sbClient) await cargarSemanaSupabase();
   renderSemana();
   renderTodas();
 }
@@ -452,14 +537,12 @@ function renderSemana() {
 
   cont.innerHTML = items.map(n => {
     const p = getPrecioMostrado(n);
-    const badgeRetraso = n.estado === 'retrasado' ? `<span class="text-[10px] bg-amber-500/20 text-amber-300 px-1.5 py-0.5 rounded font-semibold">Retrasado</span>` : '';
     return `
       <div class="flex items-center justify-between gap-3 p-3 rounded-2xl border ${n.tengo ? 'bg-slate-800/30 border-slate-800 opacity-60' : 'bg-slate-800/80 border-slate-700'}">
         <div class="min-w-0 flex-1">
           <div class="flex items-center gap-1.5 flex-wrap">
             <span class="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-slate-700 text-slate-300">${esc(n.editorial)}</span>
             <span class="text-[11px] text-slate-400">${n.fecha}</span>
-            ${badgeRetraso}
           </div>
           <p class="font-bold text-sm text-white truncate mt-1 ${n.tengo ? 'line-through' : ''}">${esc(n.serie)} <span class="text-rose-400">#${n.tomo}</span></p>
           <p class="text-xs text-slate-300 mt-0.5">${p > 0 ? p.toFixed(2).replace('.', ',') + ' €' : 'Precio por confirmar'}</p>
@@ -551,7 +634,8 @@ function renderMisSeries() {
   }).join('');
 }
 
-async function toggleTomoComprado(tomoId) {
+// ================= ACCIONES QUE GUARDAN EN LOCAL Y GOOGLE SHEETS =================
+function toggleTomoComprado(tomoId) {
   const item = state.novedadesSemana.find(n => n.id === tomoId);
   if (!item) return;
   item.tengo = !item.tengo;
@@ -561,25 +645,26 @@ async function toggleTomoComprado(tomoId) {
     if (!item.tengo) serie.tengo = serie.tengo.filter(x => x !== item.tomo);
     if (item.tengo && item.tomo > serie.pubEs) serie.pubEs = item.tomo;
     serie.pubEs = Math.max(serie.pubEs, serie.tengo.length);
-    serie.agregadaEnApp = true;
+    serie.editadoLocal = true;
+    guardarEnAppsScript(serie);
   }
-  if (sbClient) await sbClient.from('tomos').update({ tengo: item.tengo }).eq('id', tomoId);
-  else guardarEstadoLocal();
+  guardarEstadoLocal();
   renderSemana();
   renderMisSeries();
 }
 
-async function toggleSeguirSerie(serieId) {
+function toggleSeguirSerie(serieId) {
   const serie = state.series.find(s => s.id === serieId);
   if (!serie) return;
   serie.siguiendo = !serie.siguiendo;
   serie.agregadaEnApp = true;
-  if (sbClient) await sbClient.from('series').update({ siguiendo: serie.siguiendo }).eq('id', serieId);
-  else guardarEstadoLocal();
+  serie.editadoLocal = true;
+  guardarEstadoLocal();
+  if (serie.siguiendo) guardarEnAppsScript(serie);
   renderTodo();
 }
 
-async function abrirSerie(serieId) {
+function abrirSerie(serieId) {
   serieAbiertaId = serieId;
   const s = state.series.find(x => x.id === serieId);
   if (!s) return;
@@ -591,14 +676,7 @@ async function abrirSerie(serieId) {
   document.getElementById('modal-pub-num').textContent = totalPub;
   document.getElementById('modal-btn-seguir').textContent = s.siguiendo ? 'Dejar de seguir' : '+ Seguir serie';
 
-  let tomos = [];
-  if (sbClient) {
-    const { data } = await sbClient.from('tomos').select('id, numero_tomo, tengo').eq('serie_id', serieId).order('numero_tomo');
-    tomos = data || [];
-  } else {
-    tomos = rangeArr(1, totalPub).map(n => ({ id: null, numero_tomo: n, tengo: s.tengo.includes(n) }));
-  }
-
+  const tomos = rangeArr(1, totalPub).map(n => ({ numero_tomo: n, tengo: s.tengo.includes(n) }));
   const faltanNums = tomos.filter(t => !t.tengo).map(t => '#' + t.numero_tomo);
   document.getElementById('modal-faltan-txt').textContent = faltanNums.length
     ? `Te faltan (${faltanNums.length}): ${faltanNums.slice(0, 20).join(', ')}${faltanNums.length > 20 ? '...' : ''}`
@@ -606,7 +684,7 @@ async function abrirSerie(serieId) {
 
   const grid = document.getElementById('modal-tomos-grid');
   grid.innerHTML = tomos.length ? tomos.map(t => `
-    <button onclick="toggleTomoDetalle(${s.id}, ${t.numero_tomo}, ${t.id})"
+    <button onclick="toggleTomoDetalle(${s.id}, ${t.numero_tomo})"
       class="py-2 rounded-xl text-xs font-bold border transition ${t.tengo ? 'bg-emerald-600 border-emerald-500 text-white' : 'bg-slate-800 border-slate-700 text-slate-400'}">
       #${t.numero_tomo}
     </button>`).join('') : `<p class="col-span-5 text-xs text-slate-400 py-4 text-center">Pon arriba el número de tomos publicados (+) si ya lleva tomos en España.</p>`;
@@ -620,8 +698,9 @@ function ajustarPublicados(delta) {
   const nuevo = Math.max(0, s.pubEs + delta);
   s.pubEs = nuevo;
   s.tengo = s.tengo.filter(n => n <= nuevo);
-  s.agregadaEnApp = true;
+  s.editadoLocal = true;
   guardarEstadoLocal();
+  guardarEnAppsScript(s);
   abrirSerie(serieAbiertaId);
   renderMisSeries();
 }
@@ -635,8 +714,9 @@ function editarPublicadosTexto() {
   if (isNaN(nuevo) || nuevo < 0) return;
   s.pubEs = nuevo;
   s.tengo = s.tengo.filter(n => n <= nuevo);
-  s.agregadaEnApp = true;
+  s.editadoLocal = true;
   guardarEstadoLocal();
+  guardarEnAppsScript(s);
   abrirSerie(serieAbiertaId);
   renderMisSeries();
 }
@@ -646,11 +726,12 @@ function marcarTodosModal() {
   if (!s || s.pubEs === 0) return;
   const todosMarcados = s.tengo.length >= s.pubEs;
   s.tengo = todosMarcados ? [] : rangeArr(1, s.pubEs);
-  s.agregadaEnApp = true;
+  s.editadoLocal = true;
   state.novedadesSemana.forEach(n => {
     if (n.serie_id === s.id) n.tengo = s.tengo.includes(n.tomo);
   });
   guardarEstadoLocal();
+  guardarEnAppsScript(s);
   abrirSerie(serieAbiertaId);
   renderSemana();
   renderMisSeries();
@@ -662,7 +743,7 @@ function toggleSeguirDesdeModal() {
   cerrarModal();
 }
 
-async function toggleTomoDetalle(serieId, numTomo, tomoDbId) {
+function toggleTomoDetalle(serieId, numTomo) {
   const s = state.series.find(x => x.id === serieId);
   if (!s) return;
   const yaTengo = s.tengo.includes(numTomo);
@@ -672,13 +753,12 @@ async function toggleTomoDetalle(serieId, numTomo, tomoDbId) {
     if (numTomo > s.pubEs) s.pubEs = numTomo;
   }
   s.pubEs = Math.max(s.pubEs, s.tengo.length);
-  s.agregadaEnApp = true;
+  s.editadoLocal = true;
   state.novedadesSemana.forEach(n => {
     if (n.serie_id === serieId && n.tomo === numTomo) n.tengo = !yaTengo;
   });
-
-  if (sbClient && tomoDbId) await sbClient.from('tomos').update({ tengo: !yaTengo }).eq('id', tomoDbId);
-  else guardarEstadoLocal();
+  guardarEstadoLocal();
+  guardarEnAppsScript(s);
   abrirSerie(serieId);
   renderSemana();
   renderMisSeries();
@@ -695,9 +775,7 @@ function abrirModalNuevaSerie() {
   document.getElementById('ns-tengo').value = '';
   document.getElementById('modal-nueva-serie').classList.remove('hidden');
 }
-function cerrarModalNuevaSerie() {
-  document.getElementById('modal-nueva-serie').classList.add('hidden');
-}
+function cerrarModalNuevaSerie() { document.getElementById('modal-nueva-serie').classList.add('hidden'); }
 function guardarNuevaSerieManual() {
   const titulo = document.getElementById('ns-titulo').value.trim();
   if (!titulo) return alert('Escribe al menos el título del manga.');
@@ -709,25 +787,28 @@ function guardarNuevaSerieManual() {
   const pvp = parseFloat(document.getElementById('ns-pvp').value.replace(',', '.')) || 0;
   const pvp5 = +(pvp * 0.95).toFixed(2);
 
-  const existente = state.series.find(s => normalizar(s.titulo) === normalizar(titulo));
-  if (existente) {
-    existente.siguiendo = true;
-    existente.editorial = editorial;
-    existente.pubEs = Math.max(existente.pubEs, pubEs);
-    existente.tengo = [...new Set([...existente.tengo, ...tengoArr])].sort((a,b) => a - b);
-    if (pvp > 0) { existente.pvp = pvp; existente.pvp5 = pvp5; }
-    existente.agregadaEnApp = true;
+  let objetivo = state.series.find(s => normalizar(s.titulo) === normalizar(titulo));
+  if (objetivo) {
+    objetivo.siguiendo = true;
+    objetivo.editorial = editorial;
+    objetivo.pubEs = Math.max(objetivo.pubEs, pubEs);
+    objetivo.tengo = [...new Set([...objetivo.tengo, ...tengoArr])].sort((a,b) => a - b);
+    if (pvp > 0) { objetivo.pvp = pvp; objetivo.pvp5 = pvp5; }
+    objetivo.agregadaEnApp = true;
+    objetivo.editadoLocal = true;
   } else {
     const maxId = state.series.reduce((m, s) => Math.max(m, s.id), 0);
-    state.series.unshift({
+    objetivo = {
       id: maxId + 1, titulo, editorial, estado: 'Abierta',
-      pubEs, pvp, pvp5, siguiendo: true, tengo: tengoArr, agregadaEnApp: true
-    });
+      pubEs, pvp, pvp5, siguiendo: true, tengo: tengoArr, agregadaEnApp: true, editadoLocal: true
+    };
+    state.series.unshift(objetivo);
   }
 
   state.cargadoDesdeUsuario = true;
   enlazarNovedadesConSeries();
   guardarEstadoLocal();
+  guardarEnAppsScript(objetivo);
   cerrarModalNuevaSerie();
   renderTodo();
 }
@@ -748,7 +829,7 @@ function expandirRangos(txt) {
   return [...res].sort((a, b) => a - b);
 }
 
-function procesarFilasTabla(rows, origenLabel, saltarAPestana) {
+function procesarFilasTabla(rows, origenLabel, saltarAPestana, esBidireccional) {
   if (!rows || rows.length < 2) return alert('La hoja parece estar vacía.');
   const headerIdx = rows.findIndex(r => r.some(c => normalizar(c) === 'manga'));
   if (headerIdx === -1) return alert('No encuentro la columna "Manga" en tu hoja.');
@@ -764,11 +845,14 @@ function procesarFilasTabla(rows, origenLabel, saltarAPestana) {
   const cPvp5 = headersNorm.findIndex(h => h.includes('pvp 5'));
   const cPvp = headersNorm.findIndex(h => h === 'pvp');
 
+  // Guardar ediciones locales por si todavía no usa Apps Script
+  const mapaPrevio = new Map(state.series.map(s => [normalizar(s.titulo), s]));
+
   const nuevasSeries = [];
   rows.slice(headerIdx + 1).forEach((r, i) => {
     const titulo = (r[cManga] || '').trim();
     if (!titulo) return;
-    const tengoArr = expandirRangos(cTengo >= 0 ? r[cTengo] : '');
+    let tengoArr = expandirRangos(cTengo >= 0 ? r[cTengo] : '');
     const pubEsRaw = (cPubEs >= 0 ? (r[cPubEs] || '0') : '0').trim();
     let pubEs = 0;
     if (pubEsRaw.includes(',')) {
@@ -777,25 +861,27 @@ function procesarFilasTabla(rows, origenLabel, saltarAPestana) {
     } else {
       pubEs = parseInt(pubEsRaw, 10) || 0;
     }
-    pubEs = Math.max(pubEs, tengoArr.length);
 
+    // Si es modo solo lectura, conservar marcas recientes hechas en el móvil
+    const previo = mapaPrevio.get(normalizar(titulo));
+    if (!esBidireccional && previo && previo.editadoLocal) {
+      tengoArr = previo.tengo;
+      pubEs = Math.max(pubEs, previo.pubEs);
+    }
+
+    pubEs = Math.max(pubEs, tengoArr.length);
     const pvp = cPvp >= 0 ? (parseFloat(String(r[cPvp] || '0').replace(',', '.')) || 0) : 0;
     const pvp5 = cPvp5 >= 0 ? (parseFloat(String(r[cPvp5] || '0').replace(',', '.')) || +(pvp * 0.95).toFixed(2)) : +(pvp * 0.95).toFixed(2);
 
     nuevasSeries.push({
-      id: i + 1,
-      titulo,
+      id: i + 1, titulo,
       editorial: (cEd >= 0 ? (r[cEd] || 'Sin editorial') : 'Sin editorial').trim(),
       estado: (cEstado >= 0 ? (r[cEstado] || 'Abierta') : 'Abierta').trim(),
-      pubEs,
-      pvp,
-      pvp5,
-      siguiendo: true,
-      tengo: tengoArr
+      pubEs, pvp, pvp5, siguiendo: true, tengo: tengoArr,
+      editadoLocal: (!esBidireccional && previo && previo.editadoLocal) ? true : false
     });
   });
 
-  // Mantener series que el usuario siguió o añadió manualmente en la app
   const clavesSheet = new Set(nuevasSeries.map(s => normalizar(s.titulo)));
   let nextId = nuevasSeries.length + 1;
   state.series.forEach(s => {
@@ -810,33 +896,26 @@ function procesarFilasTabla(rows, origenLabel, saltarAPestana) {
 
   guardarEstadoLocal();
   const totalSeguidas = nuevasSeries.filter(s => s.siguiendo).length;
-  document.getElementById('modo-badge').textContent = `${origenLabel} (${totalSeguidas} series)`;
-  document.getElementById('modo-badge').className = 'text-[11px] text-emerald-400 font-medium truncate';
+  setBadge(`${origenLabel} (${totalSeguidas} series)`, 'text-emerald-400');
   if (saltarAPestana) irTab('series');
   else renderTodo();
 }
 
+// ================= GOOGLE SHEETS SOLO LECTURA + CSV =================
 function conectarGoogleDesdeInput() {
   const url = document.getElementById('gs-url').value.trim();
   if (!url) return alert('Pega el enlace de tu Google Sheet');
   cargarGoogleSheet(url, false);
 }
-function sincronizarGoogleAhora() {
-  const url = localStorage.getItem('mt_gsheet_url');
-  if (url) cargarGoogleSheet(url, true);
-}
 function desconectarGoogle() {
   localStorage.removeItem('mt_gsheet_url');
   document.getElementById('gs-url').value = '';
-  document.getElementById('btn-sync-gs').classList.add('hidden');
+  if (!localStorage.getItem('mt_gas_url')) document.getElementById('btn-sync-gs').classList.add('hidden');
   alert('Enlace de Google Sheets quitado.');
 }
 function cargarGoogleSheet(url, silencioso) {
   const mId = url.match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);
-  if (!mId) {
-    if (!silencioso) alert('El enlace no parece de Google Sheets. Asegúrate de copiar la URL completa.');
-    return;
-  }
+  if (!mId) { if (!silencioso) alert('El enlace no parece de Google Sheets.'); return; }
   const sheetId = mId[1];
   const mGid = url.match(/[#&?]gid=(\d+)/);
   const gidParam = mGid ? `&gid=${mGid[1]}` : '';
@@ -849,25 +928,18 @@ function cargarGoogleSheet(url, silencioso) {
 
   clearTimeout(gsTimeout);
   gsTimeout = setTimeout(() => {
-    if (!silencioso) alert('No se pudo leer la hoja. Comprueba en Google Sheets que "Compartir" está en "Cualquier persona con el enlace (Lector)".');
+    if (!silencioso) alert('No se pudo leer la hoja. Revisa los permisos de Compartir.');
   }, 8000);
 
   window.cbGoogleSheet = function(json) {
     clearTimeout(gsTimeout);
     if (!json || !json.table || !json.table.rows) return;
     const rows = json.table.rows.map(row =>
-      (row.c || []).map(cell => {
-        if (!cell) return '';
-        if (cell.f !== undefined && cell.f !== null) return String(cell.f);
-        if (cell.v !== undefined && cell.v !== null) return String(cell.v);
-        return '';
-      })
+      (row.c || []).map(cell => (cell && cell.f != null) ? String(cell.f) : (cell && cell.v != null ? String(cell.v) : ''))
     );
     const colsLabels = (json.table.cols || []).map(c => c && c.label ? String(c.label) : '');
-    if (colsLabels.some(l => normalizar(l) === 'manga')) {
-      rows.unshift(colsLabels);
-    }
-    procesarFilasTabla(rows, 'Google Sheets', !silencioso);
+    if (colsLabels.some(l => normalizar(l) === 'manga')) rows.unshift(colsLabels);
+    procesarFilasTabla(rows, 'Google Sheets', !silencioso, false);
   };
 
   const s = document.createElement('script');
@@ -907,90 +979,40 @@ function cargarCSVLocal(ev) {
     const usar = txt.includes('\uFFFD') ? null : txt;
     if (usar !== null) {
       const clean = usar.replace(/^\uFEFF/, '');
-      procesarFilasTabla(parseCSV(clean, detectarSeparador(clean.split(/\r?\n/)[0] || '')), 'CSV local', true);
+      procesarFilasTabla(parseCSV(clean, detectarSeparador(clean.split(/\r?\n/)[0] || '')), 'CSV local', true, false);
     } else {
       leer('windows-1252', txt2 => {
         const clean = txt2.replace(/^\uFEFF/, '');
-        procesarFilasTabla(parseCSV(clean, detectarSeparador(clean.split(/\r?\n/)[0] || '')), 'CSV local', true);
+        procesarFilasTabla(parseCSV(clean, detectarSeparador(clean.split(/\r?\n/)[0] || '')), 'CSV local', true, false);
       });
     }
   });
 }
 
-function guardarSupabase() {
-  const url = document.getElementById('sb-url').value.trim();
-  const key = document.getElementById('sb-key').value.trim();
-  if (!url || !key) return alert('Introduce URL y Key');
-  localStorage.setItem('mt_sb_url', url);
-  localStorage.setItem('mt_sb_key', key);
-  conectarSupabase(url, key);
-}
-function desconectarSupabase() {
-  localStorage.removeItem('mt_sb_url');
-  localStorage.removeItem('mt_sb_key');
-  location.reload();
-}
-async function conectarSupabase(url, key) {
-  sbClient = window.supabase.createClient(url, key);
-  document.getElementById('modo-badge').textContent = 'Conectado a Supabase';
-  document.getElementById('modo-badge').className = 'text-[11px] text-emerald-400 font-medium truncate';
-
-  const { data: seriesData } = await sbClient.from('series').select('id, titulo, estado_publicacion, publicados_espana, pvp_habitual, pvp_5_dto, siguiendo, editoriales(nombre)').order('titulo');
-  if (seriesData) {
-    state.series = seriesData.map(s => ({
-      id: s.id, titulo: s.titulo, editorial: s.editoriales?.nombre || 'Editorial',
-      estado: s.estado_publicacion, pubEs: s.publicados_espana || 0,
-      pvp: s.pvp_habitual || 0, pvp5: s.pvp_5_dto || 0,
-      siguiendo: s.siguiendo, tengo: rangeArr(1, s.publicados_espana || 0)
-    }));
-  }
-  await cargarSemanaSupabase();
-  irTab('semana');
-}
-async function cargarSemanaSupabase() {
-  const rango = getRangoSemana(offsetDias);
-  const { data } = await sbClient
-    .from('tomos')
-    .select('id, numero_tomo, pvp, pvp_5_dto, fecha_salida, tengo, estado_lanzamiento, series!inner(id, titulo, siguiendo, pvp_habitual, pvp_5_dto, editoriales(nombre))')
-    .gte('fecha_salida', rango.lunesISO).lte('fecha_salida', rango.domingoISO);
-  if (data) {
-    state.novedadesSemana = data.map(t => ({
-      id: t.id, serie_id: t.series.id, serie: t.series.titulo,
-      editorial: t.series.editoriales?.nombre || 'Editorial', tomo: t.numero_tomo,
-      fecha: t.fecha_salida, pvp: t.pvp || t.series.pvp_habitual || 0,
-      pvp5: t.pvp_5_dto || t.series.pvp_5_dto || 0, tengo: t.tengo, estado: t.estado_lanzamiento
-    }));
-  }
-}
-
 window.addEventListener('DOMContentLoaded', async () => {
-  const sbUrl = localStorage.getItem('mt_sb_url');
-  const sbKey = localStorage.getItem('mt_sb_key');
+  const gasUrl = localStorage.getItem('mt_gas_url');
+  const gasPin = localStorage.getItem('mt_gas_pin');
   const gsUrl = localStorage.getItem('mt_gsheet_url');
-
-  if (sbUrl && sbKey) {
-    document.getElementById('sb-url').value = sbUrl;
-    document.getElementById('sb-key').value = sbKey;
-    conectarSupabase(sbUrl, sbKey);
-    return;
-  }
 
   const localGuardado = localStorage.getItem('mt_local_data');
   if (localGuardado) {
     try {
       state = JSON.parse(localGuardado);
       const total = state.series.filter(s => s.siguiendo).length;
-      document.getElementById('modo-badge').textContent = `Tu lista (${total} series)`;
-      document.getElementById('modo-badge').className = 'text-[11px] text-emerald-400 font-medium truncate';
+      setBadge(`Tu lista (${total} series)`, 'text-emerald-400');
     } catch(e) {}
   }
 
   enlazarNovedadesConSeries();
   renderTodo();
-
   await cargarNovedadesEnVivo();
 
-  if (gsUrl) {
+  if (gasUrl && gasPin) {
+    document.getElementById('gas-url').value = gasUrl;
+    document.getElementById('gas-pin').value = gasPin;
+    document.getElementById('btn-sync-gs').classList.remove('hidden');
+    leerDesdeAppsScript(gasUrl, gasPin, true);
+  } else if (gsUrl) {
     document.getElementById('gs-url').value = gsUrl;
     document.getElementById('btn-sync-gs').classList.remove('hidden');
     cargarGoogleSheet(gsUrl, true);
