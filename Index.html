@@ -54,7 +54,7 @@
           </div>
           <span id="presupuesto-tomos" class="bg-black/25 text-xs px-2.5 py-1 rounded-full font-semibold">0 tomos</span>
         </div>
-        <p class="text-xs text-rose-100/90 mt-2">Marca los tomos como "Comprado" al ir a la tienda.</p>
+        <p id="novedades-status" class="text-xs text-rose-100/90 mt-2">Marca los tomos como "Comprado" al ir a la tienda.</p>
       </div>
 
       <div class="space-y-2">
@@ -128,7 +128,7 @@
       </div>
 
       <div class="bg-slate-800/70 border border-slate-700 rounded-2xl p-4 space-y-3">
-        <h2 class="text-sm font-bold text-white">3. Conectar con Supabase (Nube)</h2>
+        <h2 class="text-sm font-bold text-white">3. Conectar con Supabase (Opcional)</h2>
         <input id="sb-url" type="text" placeholder="https://xxxxx.supabase.co"
           class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
         <input id="sb-key" type="password" placeholder="anon public key"
@@ -201,22 +201,9 @@ let state = {
     { id: 4, titulo: "Witch Watch", editorial: "Milky Way Ediciones", estado: "Completa", pubEs: 21, pvp: 8.50, pvp5: 8.08, siguiendo: true, tengo: [...rangeArr(1,7), ...rangeArr(17,21)] },
     { id: 5, titulo: "Albus cambia el mundo", editorial: "Milky Way Ediciones", estado: "Abierta", pubEs: 4, pvp: 9.00, pvp5: 8.55, siguiendo: true, tengo: rangeArr(1,4) },
     { id: 6, titulo: "La nobleza de las flores", editorial: "Milky Way Ediciones", estado: "Abierta", pubEs: 21, pvp: 8.50, pvp5: 8.08, siguiendo: true, tengo: rangeArr(1,21) },
-    { id: 7, titulo: "Mushishi", editorial: "Milky Way Ediciones", estado: "Completa", pubEs: 0, pvp: 0, pvp5: 0, siguiendo: true, tengo: [] },
-    { id: 8, titulo: "Kamakura Shiyakusho Fûrekika", editorial: "Milky Way Ediciones", estado: "Abierta", pubEs: 1, pvp: 9.00, pvp5: 8.55, siguiendo: false, tengo: [] },
-    { id: 9, titulo: "Sora Tobu Violin", editorial: "Milky Way Ediciones", estado: "Abierta", pubEs: 1, pvp: 9.00, pvp5: 8.55, siguiendo: false, tengo: [] },
-    { id: 10, titulo: "Baki the Grappler (Kanzenban)", editorial: "Editorial Ivrea", estado: "Abierta", pubEs: 20, pvp: 15.00, pvp5: 14.25, siguiendo: false, tengo: [] }
+    { id: 7, titulo: "Mushishi", editorial: "Milky Way Ediciones", estado: "Completa", pubEs: 0, pvp: 0, pvp5: 0, siguiendo: true, tengo: [] }
   ],
-  novedadesSemana: [
-    { id: 101, serie_id: 5, serie: "Albus cambia el mundo", editorial: "Milky Way Ediciones", tomo: 5, fecha: "2026-12-28", pvp: 9.00, pvp5: 8.55, tengo: false, estado: "programado" },
-    { id: 102, serie_id: 2, serie: "Fool Night", editorial: "Milky Way Ediciones", tomo: 11, fecha: "2026-12-28", pvp: 9.00, pvp5: 8.55, tengo: false, estado: "programado" },
-    { id: 103, serie_id: 1, serie: "Blue Period", editorial: "Milky Way Ediciones", tomo: 19, fecha: "2026-12-28", pvp: 9.00, pvp5: 8.55, tengo: false, estado: "programado" },
-    { id: 104, serie_id: 3, serie: "Shadow House", editorial: "Milky Way Ediciones", tomo: 20, fecha: "2026-12-28", pvp: 9.00, pvp5: 8.55, tengo: false, estado: "programado" },
-    { id: 105, serie_id: 6, serie: "La nobleza de las flores", editorial: "Milky Way Ediciones", tomo: 22, fecha: "2026-12-28", pvp: 8.50, pvp5: 8.08, tengo: false, estado: "programado" },
-    { id: 106, serie_id: 4, serie: "Witch Watch", editorial: "Milky Way Ediciones", tomo: 22, fecha: "2026-12-28", pvp: 8.50, pvp5: 8.08, tengo: false, estado: "programado" },
-    { id: 107, serie_id: 8, serie: "Kamakura Shiyakusho Fûrekika", editorial: "Milky Way Ediciones", tomo: 1, fecha: "2026-12-28", pvp: 9.00, pvp5: 8.55, tengo: false, estado: "programado" },
-    { id: 108, serie_id: 9, serie: "Sora Tobu Violin", editorial: "Milky Way Ediciones", tomo: 1, fecha: "2026-12-28", pvp: 9.00, pvp5: 8.55, tengo: false, estado: "programado" },
-    { id: 109, serie_id: 10, serie: "Baki the Grappler (Kanzenban)", editorial: "Editorial Ivrea", tomo: 20, fecha: "2026-12-31", pvp: 15.00, pvp5: 14.25, tengo: false, estado: "programado" }
-  ]
+  novedadesSemana: []
 };
 
 function rangeArr(a, b) { return b >= a ? Array.from({length: b - a + 1}, (_, i) => a + i) : []; }
@@ -248,21 +235,68 @@ function getRangoSemana(offset) {
   return { lunesISO: iso(lunes), domingoISO: iso(domingo), label: `${fmt(lunes)} – ${fmt(domingo)}` };
 }
 
-function sincronizarPubEsConNovedades() {
+function enlazarNovedadesConSeries() {
   const hoyISO = new Date().toISOString().slice(0, 10);
+  const mapaSeries = new Map();
+  let maxId = 0;
+
+  state.series.forEach(s => {
+    if (s.id > maxId) maxId = s.id;
+    mapaSeries.set(normalizar(s.titulo), s);
+  });
+
   state.novedadesSemana.forEach(nov => {
-    const match = state.series.find(s => s.id === nov.serie_id) || state.series.find(s => normalizar(s.titulo) === normalizar(nov.serie));
+    const clave = normalizar(nov.serie);
+    let match = mapaSeries.get(clave);
+
     if (match) {
       nov.serie_id = match.id;
       nov.tengo = match.tengo.includes(nov.tomo);
+      if ((!nov.pvp || nov.pvp === 0) && match.pvp > 0) {
+        nov.pvp = match.pvp;
+        nov.pvp5 = match.pvp5 || +(match.pvp * 0.95).toFixed(2);
+      }
       if (nov.fecha <= hoyISO && nov.tomo > match.pubEs) {
         match.pubEs = nov.tomo;
       }
+    } else {
+      maxId++;
+      const nueva = {
+        id: maxId,
+        titulo: nov.serie,
+        editorial: nov.editorial,
+        estado: "Abierta",
+        pubEs: nov.fecha <= hoyISO ? nov.tomo : 0,
+        pvp: nov.pvp || 0,
+        pvp5: nov.pvp5 || (nov.pvp ? +(nov.pvp * 0.95).toFixed(2) : 0),
+        siguiendo: false,
+        tengo: []
+      };
+      state.series.push(nueva);
+      mapaSeries.set(clave, nueva);
+      nov.serie_id = nueva.id;
     }
   });
+
   state.series.forEach(s => {
     if (s.tengo.length > s.pubEs) s.pubEs = s.tengo.length;
   });
+}
+
+async function cargarNovedadesEnVivo() {
+  try {
+    const res = await fetch(`./novedades.json?t=${Date.now()}`);
+    if (!res.ok) return;
+    const lista = await res.json();
+    if (Array.isArray(lista) && lista.length > 0) {
+      state.novedadesSemana = lista;
+      enlazarNovedadesConSeries();
+      document.getElementById('novedades-status').textContent = `Catálogo semanal en vivo: ${lista.length} próximos lanzamientos cargados.`;
+      renderTodo();
+    }
+  } catch (e) {
+    console.log("Error cargando novedades.json:", e);
+  }
 }
 
 function irTab(nombre) {
@@ -344,7 +378,7 @@ function renderSemana() {
 
   const cont = document.getElementById('lista-mis-novedades');
   if (!items.length) {
-    cont.innerHTML = `<div class="text-center py-8 text-xs text-slate-400 bg-slate-800/40 rounded-2xl border border-slate-800">No hay lanzamientos de tus series esta semana (${rango.label}).</div>`;
+    cont.innerHTML = `<div class="text-center py-8 text-xs text-slate-400 bg-slate-800/40 rounded-2xl border border-slate-800">No hay lanzamientos de tus series esta semana (${rango.label}). Prueba a pulsar <b>Sig. &rarr;</b>.</div>`;
     return;
   }
 
@@ -372,21 +406,22 @@ function renderSemana() {
 
 function renderTodas() {
   const rango = getRangoSemana(offsetDias);
-  const eds = [...new Set(state.novedadesSemana.map(n => n.editorial))].sort();
+  let items = state.novedadesSemana.filter(n => n.fecha >= rango.lunesISO && n.fecha <= rango.domingoISO);
+
+  const eds = [...new Set(items.map(n => n.editorial))].sort();
   const sel = document.getElementById('filtro-editorial');
   const valActual = sel.value;
-  sel.innerHTML = `<option value="">Todas las editoriales</option>` + eds.map(e => `<option value="${esc(e)}">${esc(e)}</option>`).join('');
-  sel.value = valActual;
+  sel.innerHTML = `<option value="">Todas las editoriales (${items.length})</option>` + eds.map(e => `<option value="${esc(e)}">${esc(e)}</option>`).join('');
+  if (eds.includes(valActual)) sel.value = valActual;
 
   const mapaSeguidas = Object.fromEntries(state.series.map(s => [s.id, s.siguiendo]));
-  let items = state.novedadesSemana.filter(n => n.fecha >= rango.lunesISO && n.fecha <= rango.domingoISO);
-  if (valActual) items = items.filter(n => n.editorial === valActual);
+  if (sel.value) items = items.filter(n => n.editorial === sel.value);
   if (soloEstrenos) items = items.filter(n => n.tomo === 1);
   items.sort((a, b) => (b.tomo === 1) - (a.tomo === 1) || a.fecha.localeCompare(b.fecha));
 
   const cont = document.getElementById('lista-todas-novedades');
   if (!items.length) {
-    cont.innerHTML = `<div class="text-center py-8 text-xs text-slate-400 bg-slate-800/40 rounded-2xl border border-slate-800">Sin lanzamientos registrados para esta semana.</div>`;
+    cont.innerHTML = `<div class="text-center py-8 text-xs text-slate-400 bg-slate-800/40 rounded-2xl border border-slate-800">Sin lanzamientos registrados para esta semana (${rango.label}).</div>`;
     return;
   }
 
@@ -593,22 +628,7 @@ function procesarFilasTabla(rows, origenLabel, saltarAPestana) {
 
   state.cargadoDesdeUsuario = true;
   state.series = nuevasSeries;
-
-  const hoyISO = new Date().toISOString().slice(0, 10);
-  state.novedadesSemana.forEach(nov => {
-    const match = state.series.find(s => normalizar(s.titulo) === normalizar(nov.serie));
-    if (match) {
-      nov.serie_id = match.id;
-      nov.tengo = match.tengo.includes(nov.tomo);
-      if (nov.fecha <= hoyISO && nov.tomo > match.pubEs) {
-        match.pubEs = nov.tomo;
-      }
-    } else {
-      const nuevoId = state.series.length + 1;
-      state.series.push({ id: nuevoId, titulo: nov.serie, editorial: nov.editorial, estado: 'Abierta', pubEs: 1, pvp: nov.pvp, pvp5: nov.pvp5, siguiendo: false, tengo: [] });
-      nov.serie_id = nuevoId;
-    }
-  });
+  enlazarNovedadesConSeries();
 
   guardarEstadoLocal();
   document.getElementById('modo-badge').textContent = `${origenLabel} (${nuevasSeries.length} series)`;
@@ -767,7 +787,7 @@ async function cargarSemanaSupabase() {
   }
 }
 
-window.addEventListener('DOMContentLoaded', () => {
+window.addEventListener('DOMContentLoaded', async () => {
   const sbUrl = localStorage.getItem('mt_sb_url');
   const sbKey = localStorage.getItem('mt_sb_key');
   const gsUrl = localStorage.getItem('mt_gsheet_url');
@@ -789,8 +809,10 @@ window.addEventListener('DOMContentLoaded', () => {
     } catch(e) {}
   }
 
-  sincronizarPubEsConNovedades();
+  enlazarNovedadesConSeries();
   renderTodo();
+
+  await cargarNovedadesEnVivo();
 
   if (gsUrl) {
     document.getElementById('gs-url').value = gsUrl;
