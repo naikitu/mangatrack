@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#0f172a"/>
+  <rect x="96" y="76" width="320" height="360" rx="36" fill="#e11d48"/>
+  <rect x="128" y="76" width="28" height="360" fill="#9f1239"/>
+  <rect x="184" y="136" width="184" height="22" rx="11" fill="#ffffff" opacity="0.9"/>
+  <rect x="184" y="178" width="120" height="16" rx="8" fill="#ffffff" opacity="0.65"/>
+  <text x="276" y="345" font-family="Arial, Helvetica, sans-serif" font-size="120" font-weight="900" text-anchor="middle" fill="#ffffff">MT</text>
+</svg>
