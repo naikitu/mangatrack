@@ -3,13 +3,14 @@ import io
 import json
 import os
 import re
+import time
 import unicodedata
 import datetime
 import requests
 
 ICS_URL = "https://laestanteriaoculta.es/lanzamientos/manga/calendario.ics"
+PORTADAS_FILE = "portadas.json"
 
-# Palabras clave cortas -> Nombre unificado igual que en tu Excel
 REGLAS_EDITORIALES = [
     ("planeta", "Planeta Comics"),
     ("norma", "Norma Editorial"),
@@ -58,17 +59,20 @@ def normalizar(texto: str) -> str:
     texto = re.sub(r"[^a-z0-9\s]", " ", texto)
     return re.sub(r"\s+", " ", texto).strip()
 
+def limpiar_titulo_para_busqueda(titulo: str) -> str:
+    t = re.sub(r"\(.*?\)", "", titulo or "").strip()
+    t = re.sub(r"\s+", " ", t)
+    return t or titulo
+
 def parsear_titulo_y_tomo(summary: str):
     limpio = summary.strip()
     limpio = re.sub(r"\s*\((sh[ôo]jo|sh[ôo]nen|seinen|josei|kodomo|yuri|bl|manga)\)\s*$", "", limpio, flags=re.IGNORECASE)
 
-    # Caso 1: Formato explícito con nº, #, vol. (incluyendo 08/15)
     m = re.search(r"^(.*?)[,\s]+(?:n[º°o]\.?|vol\.?|#)\s*0*(\d{1,3})(?:/\d+)?(?:\s+.*)?$", limpio, re.IGNORECASE)
     if m:
         serie = re.sub(r"[,:\-–—.]+$", "", m.group(1)).strip()
         return serie, int(m.group(2))
 
-    # Caso 2: Número suelto al final (ej: 'Mochi y sus amigos, 2' o 'Thunder 3 9')
     m2 = re.search(r"^(.*?)[,\s]+0*(\d{1,3})\s*$", limpio)
     if m2:
         serie = re.sub(r"[,:\-–—.]+$", "", m2.group(1)).strip()
@@ -91,6 +95,63 @@ def extraer_editorial_y_precio(texto_extra: str, summary: str):
             break
 
     return editorial, pvp
+
+def cargar_portadas_cache():
+    if os.path.exists(PORTADAS_FILE):
+        try:
+            with open(PORTADAS_FILE, "r", encoding="utf-8") as f:
+                data = json.load(f)
+                if isinstance(data, dict):
+                    return data
+        except Exception:
+            pass
+    return {}
+
+def buscar_portada_google_books(titulo_limpio: str):
+    try:
+        r = requests.get(
+            "https://www.googleapis.com/books/v1/volumes",
+            params={"q": f"{titulo_limpio} manga", "langRestrict": "es", "maxResults": 3},
+            timeout=8,
+        )
+        if r.status_code in (429, 403):
+            return None, True
+        if r.status_code != 200:
+            return None, False
+        for item in r.json().get("items", []):
+            links = item.get("volumeInfo", {}).get("imageLinks", {})
+            url = links.get("thumbnail") or links.get("smallThumbnail")
+            if url:
+                url = url.replace("http://", "https://").replace("&edge=curl", "")
+                return url, False
+    except Exception:
+        pass
+    return None, False
+
+def buscar_portada_anilist(titulo_limpio: str):
+    query = """
+    query ($search: String) {
+      Media(search: $search, type: MANGA, sort: SEARCH_MATCH) {
+        coverImage { large medium }
+      }
+    }
+    """
+    try:
+        r = requests.post(
+            "https://graphql.anilist.co",
+            json={"query": query, "variables": {"search": titulo_limpio}},
+            timeout=8,
+        )
+        if r.status_code == 429:
+            return None, True
+        if r.status_code != 200:
+            return None, False
+        media = (r.json().get("data") or {}).get("Media")
+        if media and media.get("coverImage"):
+            return media["coverImage"].get("large") or media["coverImage"].get("medium"), False
+    except Exception:
+        pass
+    return None, False
 
 def descargar_novedades():
     r = requests.get(ICS_URL, headers={"User-Agent": "MangaTrackBot/1.0"}, timeout=25)
@@ -136,25 +197,20 @@ def descargar_novedades():
             "pvp": pvp,
             "pvp5": round(pvp * 0.95, 2) if pvp else 0.0,
             "tengo": False,
-            "estado": "programado"
+            "estado": "programado",
+            "img": ""
         })
 
     resultados.sort(key=lambda x: (x["fecha"], x["editorial"], x["serie"]))
     return resultados
 
-def enviar_telegram_si_configurado(novedades):
-    tg_token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
-    tg_chat = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
+def leer_google_sheet_series():
     gs_url = os.environ.get("GSHEET_URL", "").strip()
-
-    if not (tg_token and tg_chat and gs_url):
-        print("Telegram/GoogleSheet Secrets no configurados aún. Se omite envío.")
-        return
-
+    if not gs_url:
+        return {}
     m_id = re.search(r"/spreadsheets/d/([a-zA-Z0-9-_]+)", gs_url)
     if not m_id:
-        return
-
+        return {}
     sheet_id = m_id.group(1)
     m_gid = re.search(r"[#&?]gid=(\d+)", gs_url)
     gid_param = f"&gid={m_gid.group(1)}" if m_gid else ""
@@ -166,7 +222,7 @@ def enviar_telegram_si_configurado(novedades):
 
     mis_series = {}
     for row in csv.DictReader(io.StringIO(r.text)):
-        titulo, pvp_val = "", 0.0
+        titulo, pvp_val, portada_manual = "", 0.0, ""
         for k, v in row.items():
             kn = normalizar(k)
             if kn == "manga":
@@ -176,8 +232,77 @@ def enviar_telegram_si_configurado(novedades):
                     pvp_val = float(str(v or "0").replace(",", ".").strip())
                 except ValueError:
                     pvp_val = 0.0
+            elif "portada" in kn:
+                portada_manual = (v or "").strip()
         if titulo:
-            mis_series[normalizar(titulo)] = {"titulo": titulo, "pvp": pvp_val}
+            mis_series[normalizar(titulo)] = {
+                "titulo": titulo,
+                "pvp": pvp_val,
+                "portada": portada_manual
+            }
+    return mis_series
+
+def actualizar_portadas(novedades, mis_series, portadas_cache):
+    # 1. Respetar portadas manuales si pusiste una columna "Portada" en tu Google Sheet
+    for clave, info in mis_series.items():
+        if info.get("portada"):
+            portadas_cache[clave] = info["portada"]
+
+    # 2. Lista de títulos únicos a comprobar (primero novedades, luego tus series)
+    pendientes = []
+    vistos = set()
+    for n in novedades:
+        c = normalizar(n["serie"])
+        if c and c not in vistos:
+            vistos.add(c)
+            pendientes.append((c, n["serie"]))
+    for c, info in mis_series.items():
+        if c and c not in vistos:
+            vistos.add(c)
+            pendientes.append((c, info["titulo"]))
+
+    gb_bloqueado = False
+    al_bloqueado = False
+    busquedas = 0
+    inicio = time.time()
+
+    for clave, titulo in pendientes:
+        if portadas_cache.get(clave):
+            continue
+        if busquedas >= 160 or (time.time() - inicio) > 150:
+            break
+
+        titulo_busq = limpiar_titulo_para_busqueda(titulo)
+        url = None
+
+        if not gb_bloqueado:
+            url, blq = buscar_portada_google_books(titulo_busq)
+            if blq:
+                gb_bloqueado = True
+
+        if not url and not al_bloqueado:
+            url, blq_al = buscar_portada_anilist(titulo_busq)
+            if blq_al:
+                al_bloqueado = True
+
+        if url:
+            portadas_cache[clave] = url
+
+        busquedas += 1
+        time.sleep(0.35)
+
+    # 3. Asignar la URL a cada novedad en novedades.json
+    for n in novedades:
+        c = normalizar(n["serie"])
+        n["img"] = portadas_cache.get(c, "")
+
+    return portadas_cache
+
+def enviar_telegram_si_configurado(novedades, mis_series):
+    tg_token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+    tg_chat = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
+    if not (tg_token and tg_chat and mis_series):
+        return
 
     hoy = datetime.date.today()
     lunes = hoy - datetime.timedelta(days=hoy.weekday())
@@ -221,7 +346,15 @@ def enviar_telegram_si_configurado(novedades):
 
 if __name__ == "__main__":
     novedades = descargar_novedades()
+    mis_series = leer_google_sheet_series()
+    portadas = cargar_portadas_cache()
+    portadas = actualizar_portadas(novedades, mis_series, portadas)
+
+    with open(PORTADAS_FILE, "w", encoding="utf-8") as f:
+        json.dump(portadas, f, ensure_ascii=False, indent=2)
+
     with open("novedades.json", "w", encoding="utf-8") as f:
         json.dump(novedades, f, ensure_ascii=False, indent=2)
-    print(f"Guardadas {len(novedades)} novedades en novedades.json")
-    enviar_telegram_si_configurado(novedades)
+
+    print(f"Listo: {len(novedades)} novedades y {len(portadas)} portadas guardadas.")
+    enviar_telegram_si_configurado(novedades, mis_series)
