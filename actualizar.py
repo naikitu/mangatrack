@@ -59,10 +59,24 @@ def normalizar(texto: str) -> str:
     texto = re.sub(r"[^a-z0-9\s]", " ", texto)
     return re.sub(r"\s+", " ", texto).strip()
 
-def limpiar_titulo_para_busqueda(titulo: str) -> str:
-    t = re.sub(r"\(.*?\)", "", titulo or "").strip()
-    t = re.sub(r"\s+", " ", t)
-    return t or titulo
+def variantes_busqueda(titulo: str):
+    """Genera variantes limpias para mejorar el porcentaje de acierto."""
+    variantes = []
+    sin_par = re.sub(r"\(.*?\)", "", titulo or "").strip()
+    sin_par = re.sub(r"\s+", " ", sin_par)
+    if sin_par:
+        variantes.append(sin_par)
+    # Si tiene guion o dos puntos largos (ej: 'Diario de guerra - Saga of Tanya the Evil'), probar la 2ª parte y 1ª parte
+    if " - " in sin_par:
+        partes = [p.strip() for p in sin_par.split(" - ") if len(p.strip()) > 3]
+        for p in reversed(partes):
+            if p not in variantes:
+                variantes.append(p)
+    elif ": " in sin_par:
+        antes = sin_par.split(": ", 1)[0].strip()
+        if len(antes) > 4 and antes not in variantes:
+            variantes.append(antes)
+    return variantes or [titulo]
 
 def parsear_titulo_y_tomo(summary: str):
     limpio = summary.strip()
@@ -107,28 +121,50 @@ def cargar_portadas_cache():
             pass
     return {}
 
-def buscar_portada_google_books(titulo_limpio: str):
+def buscar_jikan(titulo_q: str):
+    """Busca en MyAnimeList (Jikan API v4, ~60 req/min)."""
+    try:
+        r = requests.get(
+            "https://api.jikan.moe/v4/manga",
+            params={"q": titulo_q, "limit": 1},
+            timeout=8,
+        )
+        if r.status_code == 429:
+            time.sleep(3)
+            r = requests.get("https://api.jikan.moe/v4/manga", params={"q": titulo_q, "limit": 1}, timeout=8)
+        if r.status_code == 200:
+            items = r.json().get("data") or []
+            if items:
+                jpg = (items[0].get("images") or {}).get("jpg") or {}
+                url = jpg.get("large_image_url") or jpg.get("image_url")
+                if url:
+                    return url
+    except Exception:
+        pass
+    return None
+
+def buscar_google_books(titulo_q: str):
+    """Busca ediciones en español en Google Books."""
     try:
         r = requests.get(
             "https://www.googleapis.com/books/v1/volumes",
-            params={"q": f"{titulo_limpio} manga", "langRestrict": "es", "maxResults": 3},
+            params={"q": f"{titulo_q} manga", "langRestrict": "es", "maxResults": 3},
             timeout=6,
         )
         if r.status_code in (429, 403):
             return None, True
-        if r.status_code != 200:
-            return None, False
-        for item in r.json().get("items", []):
-            links = item.get("volumeInfo", {}).get("imageLinks", {})
-            url = links.get("thumbnail") or links.get("smallThumbnail")
-            if url:
-                url = url.replace("http://", "https://").replace("&edge=curl", "")
-                return url, False
+        if r.status_code == 200:
+            for item in r.json().get("items", []):
+                links = item.get("volumeInfo", {}).get("imageLinks", {})
+                url = links.get("thumbnail") or links.get("smallThumbnail")
+                if url:
+                    return url.replace("http://", "https://").replace("&edge=curl", ""), False
     except Exception:
         pass
     return None, False
 
-def buscar_portada_anilist(titulo_limpio: str):
+def buscar_anilist(titulo_q: str):
+    """Busca en AniList respetando el límite real de 30 req/min."""
     query = """
     query ($search: String) {
       Media(search: $search, type: MANGA, sort: SEARCH_MATCH) {
@@ -139,19 +175,20 @@ def buscar_portada_anilist(titulo_limpio: str):
     try:
         r = requests.post(
             "https://graphql.anilist.co",
-            json={"query": query, "variables": {"search": titulo_limpio}},
-            timeout=6,
+            json={"query": query, "variables": {"search": titulo_q}},
+            timeout=8,
         )
         if r.status_code == 429:
-            return None, True
-        if r.status_code != 200:
-            return None, False
-        media = (r.json().get("data") or {}).get("Media")
-        if media and media.get("coverImage"):
-            return media["coverImage"].get("large") or media["coverImage"].get("medium"), False
+            espera = min(int(r.headers.get("Retry-After", "5") or 5), 15)
+            time.sleep(espera + 1)
+            r = requests.post("https://graphql.anilist.co", json={"query": query, "variables": {"search": titulo_q}}, timeout=8)
+        if r.status_code == 200:
+            media = (r.json().get("data") or {}).get("Media")
+            if media and media.get("coverImage"):
+                return media["coverImage"].get("large") or media["coverImage"].get("medium")
     except Exception:
         pass
-    return None, False
+    return None
 
 def descargar_novedades():
     r = requests.get(ICS_URL, headers={"User-Agent": "MangaTrackBot/1.0"}, timeout=25)
@@ -211,7 +248,7 @@ def leer_google_sheet_series():
         return {}
     m_id = re.search(r"/spreadsheets/d/([a-zA-Z0-9-_]+)", gs_url)
     if not m_id:
-        print("AVISO: GSHEET_URL no tiene un formato válido de Google Sheets.")
+        print("AVISO: GSHEET_URL no tiene un formato válido.")
         return {}
     sheet_id = m_id.group(1)
     m_gid = re.search(r"[#&?]gid=(\d+)", gs_url)
@@ -223,7 +260,7 @@ def leer_google_sheet_series():
     r.encoding = "utf-8"
 
     if "<html" in r.text[:300].lower():
-        print("AVISO: Google Sheet devolvió pantalla de login. Asegúrate de que en Compartir esté 'Cualquier persona con el enlace (Lector)'.")
+        print("AVISO: Google Sheet devolvió login. Pon 'Cualquier persona con el enlace (Lector)'.")
         return {}
 
     mis_series = {}
@@ -241,11 +278,7 @@ def leer_google_sheet_series():
             elif "portada" in kn:
                 portada_manual = (v or "").strip()
         if titulo:
-            mis_series[normalizar(titulo)] = {
-                "titulo": titulo,
-                "pvp": pvp_val,
-                "portada": portada_manual
-            }
+            mis_series[normalizar(titulo)] = {"titulo": titulo, "pvp": pvp_val, "portada": portada_manual}
     print(f"Series leídas de tu Google Sheet: {len(mis_series)}")
     return mis_series
 
@@ -254,7 +287,6 @@ def actualizar_portadas(novedades, mis_series, portadas_cache):
         if info.get("portada"):
             portadas_cache[clave] = info["portada"]
 
-    # PRIORIDAD: primero tus 210 series, luego novedades de la semana
     pendientes = []
     vistos = set()
     for c, info in mis_series.items():
@@ -267,35 +299,57 @@ def actualizar_portadas(novedades, mis_series, portadas_cache):
             vistos.add(c)
             pendientes.append((c, n["serie"]))
 
-    gb_bloqueado = False
-    al_bloqueado = False
-    busquedas = 0
+    gb_fallos_seguidos = 0
+    gb_desactivado = False
+    stats = {"jikan": 0, "google": 0, "anilist": 0, "sin": []}
     inicio = time.time()
 
     for clave, titulo in pendientes:
         if portadas_cache.get(clave):
             continue
-        if busquedas >= 400 or (time.time() - inicio) > 300:
+        if (time.time() - inicio) > 280:
+            print("Límite de tiempo alcanzado por seguridad; el resto seguirá en la próxima ejecución.")
             break
 
-        titulo_busq = limpiar_titulo_para_busqueda(titulo)
+        vars_q = variantes_busqueda(titulo)
+        q_principal = vars_q[0]
         url = None
 
-        if not gb_bloqueado:
-            url, blq = buscar_portada_google_books(titulo_busq)
-            if blq:
-                gb_bloqueado = True
+        # 1. Probar Jikan / MyAnimeList (rápido y casi todo el manga)
+        url = buscar_jikan(q_principal)
+        time.sleep(0.95)
+        if url:
+            stats["jikan"] += 1
 
-        if not url and not al_bloqueado:
-            url, blq_al = buscar_portada_anilist(titulo_busq)
-            if blq_al:
-                al_bloqueado = True
+        # 2. Si falla (ej. título en español), probar Google Books ES
+        if not url and not gb_desactivado:
+            url, blq = buscar_google_books(q_principal)
+            if blq:
+                gb_fallos_seguidos += 1
+                if gb_fallos_seguidos >= 4:
+                    gb_desactivado = True
+            else:
+                gb_fallos_seguidos = 0
+            if url:
+                stats["google"] += 1
+
+        # 3. Si sigue faltando, probar AniList con todas las variantes (respetando ritmo)
+        if not url:
+            for qv in vars_q[:2]:
+                url = buscar_anilist(qv)
+                time.sleep(2.1)
+                if url:
+                    stats["anilist"] += 1
+                    break
 
         if url:
             portadas_cache[clave] = url
+        else:
+            stats["sin"].append(titulo)
 
-        busquedas += 1
-        time.sleep(0.20)
+    print(f"Portadas nuevas -> Jikan: {stats['jikan']} | Google: {stats['google']} | AniList: {stats['anilist']} | Sin encontrar: {len(stats['sin'])}")
+    if stats["sin"]:
+        print("Ejemplos sin portada automática:", stats["sin"][:15])
 
     for n in novedades:
         c = normalizar(n["serie"])
@@ -361,5 +415,5 @@ if __name__ == "__main__":
     with open("novedades.json", "w", encoding="utf-8") as f:
         json.dump(novedades, f, ensure_ascii=False, indent=2)
 
-    print(f"Listo: {len(novedades)} novedades y {len(portadas)} portadas guardadas.")
+    print(f"Listo: {len(novedades)} novedades y {len(portadas)} portadas totales.")
     enviar_telegram_si_configurado(novedades, mis_series)
