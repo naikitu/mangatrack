@@ -2,9 +2,8 @@ name: Actualizar Novedades Manga
 
 on:
   schedule:
-    # Lunes y Jueves a las 07:30 UTC (08:30/09:30 en España)
     - cron: '30 7 * * 1,4'
-  workflow_dispatch: # Botón para ejecutarlo manualmente cuando quieras
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -25,10 +24,10 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           GSHEET_URL: ${{ secrets.GSHEET_URL }}
         run: python actualizar.py
-      - name: Guardar novedades.json en el repositorio
+      - name: Guardar novedades y portadas en el repositorio
         run: |
           git config user.name "MangaTrack Bot"
           git config user.email "bot@users.noreply.github.com"
-          git add novedades.json
-          git diff --staged --quiet || git commit -m "Actualizar novedades semanales"
+          git add novedades.json portadas.json
+          git diff --staged --quiet || git commit -m "Actualizar novedades y portadas"
           git push
