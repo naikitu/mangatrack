@@ -72,27 +72,37 @@ def normalizar(texto: str) -> str:
 def palabras_clave(texto: str):
     return list(dict.fromkeys([p for p in normalizar(texto).split() if len(p) >= 2 and p not in STOPWORDS]))
 
-def es_mismo_titulo(buscado: str, candidatos: list):
+def es_mismo_titulo(buscado: str, candidatos: list, permitir_subtitulo: bool = True):
     kw_busc = palabras_clave(buscado)
     busc_norm = normalizar(buscado)
     if not busc_norm:
         return None
 
+    # Pasada 1: coincidencia exacta o muy alta primero
     for cand in candidatos:
         if not cand:
             continue
-        # Limpiar coletillas tipo ', Vol. 1' o 'nº 01' para comparar limpio
+        cand_limpio = re.sub(r"(?:,?\s*vol\.?\s*\d+|\s*n[º°o]\.?\s*\d+|\s*\(manga\)).*$", "", cand, flags=re.IGNORECASE).strip()
+        cand_norm = normalizar(cand_limpio)
+        if not cand_norm:
+            continue
+        if busc_norm == cand_norm or busc_norm.replace(" ", "") == cand_norm.replace(" ", ""):
+            return cand
+        if len(kw_busc) <= 1 and kw_busc and palabras_clave(cand_limpio) == kw_busc:
+            return cand
+
+    # Pasada 2: subtítulos (ej. 'Frieren: Beyond Journey's End') y similitud alta
+    for cand in candidatos:
+        if not cand:
+            continue
         cand_limpio = re.sub(r"(?:,?\s*vol\.?\s*\d+|\s*n[º°o]\.?\s*\d+|\s*\(manga\)).*$", "", cand, flags=re.IGNORECASE).strip()
         cand_norm = normalizar(cand_limpio)
         if not cand_norm:
             continue
 
-        if busc_norm == cand_norm or busc_norm.replace(" ", "") == cand_norm.replace(" ", ""):
-            return cand
-
-        # Para títulos de 1 sola palabra (ej. Real, Cosmos, MAD, Adou), exigir igualdad estricta
         if len(kw_busc) <= 1:
-            if kw_busc and palabras_clave(cand_limpio) == kw_busc:
+            # Solo acepta si lleva ':' justo después del título (ej. 'Frieren: Beyond...')
+            if permitir_subtitulo and re.match(rf"^{re.escape(busc_norm)}\s*:", normalizar(cand.replace(":", " : "))):
                 return cand
             continue
 
@@ -164,13 +174,13 @@ def cargar_portadas_cache():
             with open(PORTADAS_FILE, "r", encoding="utf-8") as f:
                 data = json.load(f)
                 if isinstance(data, dict):
-                    if data.get("_version") != "3":
-                        print("Reiniciando portadas.json a v3 (solo coincidencias exactas)...")
-                        return {"_version": "3"}
+                    if data.get("_version") != "4":
+                        print("Reiniciando portadas.json a v4...")
+                        return {"_version": "4"}
                     return data
         except Exception:
             pass
-    return {"_version": "3"}
+    return {"_version": "4"}
 
 def buscar_kitsu(titulo_q: str):
     try:
@@ -196,8 +206,65 @@ def buscar_kitsu(titulo_q: str):
         pass
     return None, None
 
+def buscar_mangaupdates(titulo_q: str):
+    """API oficial de MangaUpdates (100% manga, sin clave)."""
+    try:
+        r = requests.post(
+            "https://api.mangaupdates.com/v1/series/search",
+            json={"search": titulo_q, "stype": "title"},
+            headers={**BOT_HEADERS, "Content-Type": "application/json"},
+            timeout=6,
+        )
+        if r.status_code == 200:
+            for item in (r.json().get("results") or [])[:5]:
+                rec = item.get("record") or {}
+                t_rec = rec.get("title", "")
+                acierto = es_mismo_titulo(titulo_q, [t_rec])
+                if acierto:
+                    img_obj = (rec.get("image") or {}).get("url") or {}
+                    url = img_obj.get("original") or img_obj.get("thumb")
+                    if url:
+                        return url, acierto
+    except Exception:
+        pass
+    return None, None
+
+def buscar_anilist(titulo_q: str):
+    query = """
+    query ($search: String) {
+      Page(page: 1, perPage: 4) {
+        media(search: $search, type: MANGA, sort: SEARCH_MATCH) {
+          title { romaji english native }
+          synonyms
+          coverImage { large medium }
+        }
+      }
+    }
+    """
+    try:
+        r = requests.post("https://graphql.anilist.co", json={"query": query, "variables": {"search": titulo_q}}, headers=BOT_HEADERS, timeout=5)
+        if r.status_code == 429:
+            espera = min(int(r.headers.get("Retry-After", "4") or 4), 10)
+            time.sleep(espera + 1)
+            r = requests.post("https://graphql.anilist.co", json={"query": query, "variables": {"search": titulo_q}}, headers=BOT_HEADERS, timeout=5)
+        if r.status_code == 200:
+            lista = ((r.json().get("data") or {}).get("Page") or {}).get("media") or []
+            for media in lista:
+                t = media.get("title") or {}
+                candidatos = [t.get("romaji", ""), t.get("english", ""), t.get("native", "")] + (media.get("synonyms") or [])
+                acierto = es_mismo_titulo(titulo_q, candidatos)
+                if acierto:
+                    cov = media.get("coverImage") or {}
+                    url = cov.get("large") or cov.get("medium")
+                    if url:
+                        return url, acierto, False
+            return None, None, False
+        return None, None, True
+    except Exception:
+        return None, None, True
+
 def traducir_es_a_en(titulo_es: str):
-    # 1. Wikipedia ES -> EN
+    # 1. Wikipedia ES -> comprueba que el artículo trata de nuestro título en español y saca el nombre EN
     try:
         r = requests.get(
             "https://es.wikipedia.org/w/api.php",
@@ -206,7 +273,10 @@ def traducir_es_a_en(titulo_es: str):
                 "generator": "search",
                 "gsrsearch": f'"{titulo_es}" manga',
                 "gsrlimit": 2,
-                "prop": "langlinks",
+                "prop": "langlinks|extracts",
+                "exintro": 1,
+                "explaintext": 1,
+                "exchars": 350,
                 "lllang": "en",
                 "format": "json"
             },
@@ -215,9 +285,12 @@ def traducir_es_a_en(titulo_es: str):
         )
         if r.status_code == 200:
             pages = ((r.json().get("query") or {}).get("pages") or {}).values()
+            kws = palabras_clave(titulo_es)
             for p in pages:
                 t_wiki = p.get("title", "")
-                if es_mismo_titulo(titulo_es, [t_wiki]):
+                extracto = normalizar(p.get("extract", ""))
+                # Vale si coincide el título O si en el primer párrafo aparece el título en español + 'manga'
+                if es_mismo_titulo(titulo_es, [t_wiki]) or ("manga" in extracto and kws and all(w in extracto for w in kws[:2])):
                     for ll in p.get("langlinks") or []:
                         en_t = re.sub(r"\s*\(.*?\)\s*$", "", ll.get("*", "")).strip()
                         if en_t:
@@ -253,12 +326,12 @@ def buscar_apple_books_es(titulo_q: str):
         if r.status_code == 200:
             for item in r.json().get("results", []):
                 generos = normalizar(" ".join(item.get("genres") or []))
-                # FILTRO CLAVE: solo aceptar si es Cómic / Manga / Novela gráfica
                 if not any(g in generos for g in ("comic", "manga", "grafic", "graphic", "tebeo")):
                     continue
                 nombre = item.get("trackName", "")
                 art = item.get("artworkUrl100")
-                acierto = es_mismo_titulo(titulo_q, [nombre])
+                # Más estricto en Apple Books para no mezclar otros cómics
+                acierto = es_mismo_titulo(titulo_q, [nombre], permitir_subtitulo=False)
                 if art and acierto:
                     return art.replace("100x100bb", "600x600bb"), acierto
     except Exception:
@@ -361,20 +434,22 @@ def actualizar_portadas(novedades, mis_series, portadas_cache):
             vistos.add(c)
             pendientes.append((c, n["serie"]))
 
-    stats = {"kitsu": 0, "wiki": 0, "apple": 0, "sin": []}
+    stats = {"kitsu": 0, "mu": 0, "wiki": 0, "anilist": 0, "apple": 0, "sin": []}
+    al_fallos, al_off = 0, False
+    mu_fallos, mu_off = 0, False
     apple_calls = 0
     inicio = time.time()
 
     for clave, titulo in pendientes:
         if portadas_cache.get(clave):
             continue
-        if (time.time() - inicio) > 360:
+        if (time.time() - inicio) > 420:
             break
 
         vars_q = variantes_busqueda(titulo)
         url, fuente, match_txt = None, "", ""
 
-        # 1. Kitsu (100% manga, rápido y fiable)
+        # 1. Kitsu
         for vq in vars_q[:2]:
             url, match_txt = buscar_kitsu(vq)
             if url:
@@ -382,34 +457,60 @@ def actualizar_portadas(novedades, mis_series, portadas_cache):
                 stats["kitsu"] += 1
                 break
 
-        # 2. Wikipedia ES / Wikidata -> EN -> Kitsu (para títulos traducidos al español)
+        # 2. MangaUpdates (API oficial manga)
+        if not url and not mu_off:
+            for vq in vars_q[:2]:
+                url, match_txt = buscar_mangaupdates(vq)
+                time.sleep(0.25)
+                if url:
+                    fuente = "MangaUpdates"
+                    stats["mu"] += 1
+                    break
+
+        # 3. Traducir título español via Wikipedia/Wikidata -> Kitsu / MangaUpdates
         if not url:
             en_t = traducir_es_a_en(vars_q[0])
             if en_t and normalizar(en_t) != normalizar(vars_q[0]):
                 url, match_txt = buscar_kitsu(en_t)
+                if not url and not mu_off:
+                    url, match_txt = buscar_mangaupdates(en_t)
                 if url:
-                    fuente = "Wiki+Kitsu"
+                    fuente = f"Wiki({en_t})"
                     stats["wiki"] += 1
 
-        # 3. Apple Books ES (solo si el género es Cómic/Manga y respetando cuota ~20/min)
-        if not url and apple_calls < 45:
+        # 4. AniList (incluye sinónimos)
+        if not url and not al_off:
+            url, match_txt, err = buscar_anilist(vars_q[0])
+            time.sleep(1.8)
+            if err:
+                al_fallos += 1
+                if al_fallos >= 4:
+                    al_off = True
+            else:
+                al_fallos = 0
+                if url:
+                    fuente = "AniList"
+                    stats["anilist"] += 1
+
+        # 5. Apple Books ES (estricto + género Cómic/Manga)
+        if not url and apple_calls < 35:
             url, match_txt = buscar_apple_books_es(vars_q[0])
             apple_calls += 1
-            time.sleep(1.5)
+            time.sleep(1.6)
             if url:
                 fuente = "AppleES"
                 stats["apple"] += 1
 
         if url:
             portadas_cache[clave] = url
-            if stats["kitsu"] + stats["wiki"] + stats["apple"] <= 15:
-                print(f"  [OK] {titulo} -> {fuente} ({match_txt})")
+            if (stats["kitsu"] + stats["mu"] + stats["wiki"] + stats["anilist"] + stats["apple"]) <= 20:
+                print(f"  [OK] {titulo} -> {fuente}: {match_txt}")
         else:
             stats["sin"].append(titulo)
 
-    print(f"Exactas -> Kitsu: {stats['kitsu']} | Wiki+Kitsu: {stats['wiki']} | AppleES(Cómic): {stats['apple']} | Sin portada: {len(stats['sin'])}")
+    print(f"Exactas -> Kitsu: {stats['kitsu']} | MangaUpdates: {stats['mu']} | Wiki: {stats['wiki']} | AniList: {stats['anilist']} | AppleES: {stats['apple']} | Sin portada: {len(stats['sin'])}")
     if stats["sin"]:
-        print("Pendientes para poner manual en columna Portada:", stats["sin"][:25])
+        print("Sin portada (para poner manual en columna Portada):", stats["sin"][:25])
 
     for n in novedades:
         n["img"] = portadas_cache.get(normalizar(n["serie"]), "")
