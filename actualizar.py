@@ -112,7 +112,7 @@ def buscar_portada_google_books(titulo_limpio: str):
         r = requests.get(
             "https://www.googleapis.com/books/v1/volumes",
             params={"q": f"{titulo_limpio} manga", "langRestrict": "es", "maxResults": 3},
-            timeout=8,
+            timeout=6,
         )
         if r.status_code in (429, 403):
             return None, True
@@ -140,7 +140,7 @@ def buscar_portada_anilist(titulo_limpio: str):
         r = requests.post(
             "https://graphql.anilist.co",
             json={"query": query, "variables": {"search": titulo_limpio}},
-            timeout=8,
+            timeout=6,
         )
         if r.status_code == 429:
             return None, True
@@ -207,9 +207,11 @@ def descargar_novedades():
 def leer_google_sheet_series():
     gs_url = os.environ.get("GSHEET_URL", "").strip()
     if not gs_url:
+        print("AVISO: No hay GSHEET_URL configurada en GitHub Secrets.")
         return {}
     m_id = re.search(r"/spreadsheets/d/([a-zA-Z0-9-_]+)", gs_url)
     if not m_id:
+        print("AVISO: GSHEET_URL no tiene un formato válido de Google Sheets.")
         return {}
     sheet_id = m_id.group(1)
     m_gid = re.search(r"[#&?]gid=(\d+)", gs_url)
@@ -219,6 +221,10 @@ def leer_google_sheet_series():
     r = requests.get(csv_url, timeout=20)
     r.raise_for_status()
     r.encoding = "utf-8"
+
+    if "<html" in r.text[:300].lower():
+        print("AVISO: Google Sheet devolvió pantalla de login. Asegúrate de que en Compartir esté 'Cualquier persona con el enlace (Lector)'.")
+        return {}
 
     mis_series = {}
     for row in csv.DictReader(io.StringIO(r.text)):
@@ -240,26 +246,26 @@ def leer_google_sheet_series():
                 "pvp": pvp_val,
                 "portada": portada_manual
             }
+    print(f"Series leídas de tu Google Sheet: {len(mis_series)}")
     return mis_series
 
 def actualizar_portadas(novedades, mis_series, portadas_cache):
-    # 1. Respetar portadas manuales si pusiste una columna "Portada" en tu Google Sheet
     for clave, info in mis_series.items():
         if info.get("portada"):
             portadas_cache[clave] = info["portada"]
 
-    # 2. Lista de títulos únicos a comprobar (primero novedades, luego tus series)
+    # PRIORIDAD: primero tus 210 series, luego novedades de la semana
     pendientes = []
     vistos = set()
+    for c, info in mis_series.items():
+        if c and c not in vistos:
+            vistos.add(c)
+            pendientes.append((c, info["titulo"]))
     for n in novedades:
         c = normalizar(n["serie"])
         if c and c not in vistos:
             vistos.add(c)
             pendientes.append((c, n["serie"]))
-    for c, info in mis_series.items():
-        if c and c not in vistos:
-            vistos.add(c)
-            pendientes.append((c, info["titulo"]))
 
     gb_bloqueado = False
     al_bloqueado = False
@@ -269,7 +275,7 @@ def actualizar_portadas(novedades, mis_series, portadas_cache):
     for clave, titulo in pendientes:
         if portadas_cache.get(clave):
             continue
-        if busquedas >= 160 or (time.time() - inicio) > 150:
+        if busquedas >= 400 or (time.time() - inicio) > 300:
             break
 
         titulo_busq = limpiar_titulo_para_busqueda(titulo)
@@ -289,9 +295,8 @@ def actualizar_portadas(novedades, mis_series, portadas_cache):
             portadas_cache[clave] = url
 
         busquedas += 1
-        time.sleep(0.35)
+        time.sleep(0.20)
 
-    # 3. Asignar la URL a cada novedad en novedades.json
     for n in novedades:
         c = normalizar(n["serie"])
         n["img"] = portadas_cache.get(c, "")
