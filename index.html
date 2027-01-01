@@ -160,12 +160,18 @@
   <!-- MODAL DETALLE SERIE -->
   <div id="modal-serie" class="hidden fixed inset-0 z-40 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center">
     <div class="bg-slate-900 border border-slate-700 w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 max-h-[88vh] flex flex-col">
-      <div class="flex justify-between items-start gap-3 mb-2">
-        <div class="min-w-0">
-          <h3 id="modal-titulo" class="text-base font-bold text-white truncate"></h3>
-          <p id="modal-sub" class="text-xs text-slate-400 mt-0.5"></p>
+      <div class="flex justify-between items-start gap-3 mb-3">
+        <div class="flex items-start gap-3 min-w-0">
+          <div id="modal-cover-box" class="shrink-0"></div>
+          <div class="min-w-0">
+            <h3 id="modal-titulo" class="text-base font-bold text-white leading-snug"></h3>
+            <p id="modal-sub" class="text-xs text-slate-400 mt-0.5"></p>
+            <button onclick="cambiarPortadaManual()" class="text-[11px] text-rose-400 hover:underline mt-1">
+              Cambiar portada
+            </button>
+          </div>
         </div>
-        <button onclick="cerrarModal()" class="text-slate-400 hover:text-white text-xl leading-none px-2">&times;</button>
+        <button onclick="cerrarModal()" class="text-slate-400 hover:text-white text-xl leading-none px-2 shrink-0">&times;</button>
       </div>
 
       <div class="flex items-center justify-between bg-slate-800/80 border border-slate-700 rounded-xl p-2.5 mb-2 gap-2">
@@ -247,8 +253,8 @@ let tabActual = 'semana';
 let offsetDias = 0;
 let gsTimeout = null;
 let serieAbiertaId = null;
+let mapaPortadas = {};
 
-// Equivalencias de títulos distintos entre tu Excel y calendarios oficiales
 const ALIAS_SERIES = {
   "gundam the origin": "mobile suit gundam the origin",
   "naruto jump remix": "naruto nueva edicion 3 en 1",
@@ -294,8 +300,36 @@ function tienePalabraSpinoff(t) {
   return /\b(novela|novelas|modulo|ragnarok|maomao|xiaolan|borracheras|really shy|expansion|high school)\b/.test(n);
 }
 
+function obtenerPortada(serieObj, novObj) {
+  if (serieObj && serieObj.img) return serieObj.img;
+  if (novObj && novObj.img) return novObj.img;
+  const titulo = (serieObj && serieObj.titulo) || (novObj && novObj.serie) || '';
+  if (!titulo) return '';
+  const c = normalizar(titulo);
+  if (mapaPortadas[c]) return mapaPortadas[c];
+  const cEd = normalizarSinEdicion(titulo);
+  if (mapaPortadas[cEd]) return mapaPortadas[cEd];
+  const alias = ALIAS_SERIES[c];
+  if (alias && mapaPortadas[alias]) return mapaPortadas[alias];
+  return '';
+}
+
+function htmlPortada(imgUrl, titulo, sizeClasses) {
+  const iniciales = esc((titulo || 'MT').replace(/[^a-zA-Z0-9]/g, '').slice(0, 2).toUpperCase() || 'MT');
+  if (imgUrl) {
+    return `
+      <div class="relative ${sizeClasses} rounded-lg overflow-hidden bg-slate-800 border border-slate-700/80 shrink-0">
+        <img src="${esc(imgUrl)}" alt="" loading="lazy"
+          onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';"
+          class="w-full h-full object-cover" />
+        <div style="display:none" class="w-full h-full items-center justify-center text-[10px] font-extrabold text-slate-400 bg-slate-800">${iniciales}</div>
+      </div>`;
+  }
+  return `<div class="${sizeClasses} rounded-lg bg-slate-800 border border-slate-700/80 flex items-center justify-center text-[10px] font-extrabold text-slate-400 shrink-0">${iniciales}</div>`;
+}
+
 function guardarEstadoLocal() {
-  if (state.cargadoDesdeUsuario || state.series.some(s => s.editadoLocal || s.agregadaEnApp)) {
+  if (state.cargadoDesdeUsuario || state.series.some(s => s.editadoLocal || s.agregadaEnApp || s.img)) {
     localStorage.setItem('mt_local_data', JSON.stringify(state));
   }
 }
@@ -408,7 +442,7 @@ function sincronizarAhora() {
   if (gsUrl) cargarGoogleSheet(gsUrl, true);
 }
 
-// ================= ENLACE INTELIGENTE DE NOVEDADES =================
+// ================= ENLACE Y PORTADAS =================
 function enlazarNovedadesConSeries() {
   const hoyISO = new Date().toISOString().slice(0, 10);
   const mapaExacto = new Map();
@@ -444,7 +478,6 @@ function enlazarNovedadesConSeries() {
 
   const statsPorSerieId = new Map();
 
-  // Primer paso: asociar o crear series
   state.novedadesSemana.forEach(nov => {
     let match = buscarCoincidencia(nov.serie);
     if (!match) {
@@ -453,7 +486,7 @@ function enlazarNovedadesConSeries() {
         id: maxId, titulo: nov.serie, editorial: nov.editorial, estado: "Abierta",
         pubEs: 0, pvp: nov.pvp || 0,
         pvp5: nov.pvp5 || (nov.pvp ? +(nov.pvp * 0.95).toFixed(2) : 0),
-        siguiendo: false, tengo: []
+        siguiendo: false, tengo: [], img: nov.img || ""
       };
       state.series.push(match);
       const c = normalizar(match.titulo);
@@ -464,8 +497,9 @@ function enlazarNovedadesConSeries() {
 
     nov.serie_id = match.id;
     nov.tengo = match.tengo.includes(nov.tomo);
+    if (!nov.img && match.img) nov.img = match.img;
+    if (!match.img && nov.img) match.img = nov.img;
 
-    // Usar siempre la editorial de tu Excel si la serie es tuya o si venía como "Otra Editorial"
     if (match.editorial && match.editorial !== "Sin editorial" && (match.siguiendo || nov.editorial === "Otra Editorial")) {
       nov.editorial = match.editorial;
     }
@@ -483,7 +517,6 @@ function enlazarNovedadesConSeries() {
     }
   });
 
-  // Segundo paso: actualizar tomos publicados sin pasar de los futuros
   state.series.forEach(s => {
     const st = statsPorSerieId.get(s.id);
     const pubMin = st ? Math.max(st.maxPast, st.minFuture < Infinity ? st.minFuture - 1 : 0) : 0;
@@ -492,15 +525,48 @@ function enlazarNovedadesConSeries() {
   });
 }
 
-async function cargarNovedadesEnVivo() {
+async function cargarPortadasYDatosEnVivo() {
+  try {
+    const resP = await fetch(`./portadas.json?t=${Date.now()}`);
+    if (resP.ok) {
+      const pJson = await resP.json();
+      if (pJson && typeof pJson === 'object') mapaPortadas = pJson;
+    }
+  } catch (e) {}
+
   try {
     const res = await fetch(`./novedades.json?t=${Date.now()}`);
-    if (!res.ok) return;
-    const lista = await res.json();
-    if (Array.isArray(lista) && lista.length > 0) {
-      state.novedadesSemana = lista;
-      enlazarNovedadesConSeries();
-      document.getElementById('novedades-status').textContent = `Catálogo semanal en vivo: ${lista.length} próximos lanzamientos cargados.`;
+    if (res.ok) {
+      const lista = await res.json();
+      if (Array.isArray(lista) && lista.length > 0) {
+        state.novedadesSemana = lista;
+        enlazarNovedadesConSeries();
+        document.getElementById('novedades-status').textContent = `Catálogo semanal en vivo: ${lista.length} próximos lanzamientos cargados.`;
+      }
+    }
+  } catch (e) {}
+  renderTodo();
+}
+
+// Búsqueda rápida bajo demanda en AniList si abres una serie sin portada
+async function buscarPortadaAniListCliente(serieObj) {
+  const tituloLimpio = (serieObj.titulo || '').replace(/\(.*?\)/g, '').trim();
+  if (!tituloLimpio) return;
+  try {
+    const query = `query ($search: String) { Media(search: $search, type: MANGA, sort: SEARCH_MATCH) { coverImage { large } } }`;
+    const res = await fetch('https://graphql.anilist.co', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query, variables: { search: tituloLimpio } })
+    });
+    const json = await res.json();
+    const url = json?.data?.Media?.coverImage?.large;
+    if (url) {
+      serieObj.img = url;
+      guardarEstadoLocal();
+      if (serieAbiertaId === serieObj.id) {
+        document.getElementById('modal-cover-box').innerHTML = htmlPortada(url, serieObj.titulo, 'w-16 h-24');
+      }
       renderTodo();
     }
   } catch (e) {}
@@ -572,6 +638,7 @@ function renderSemana() {
   document.getElementById('rango-semana-txt').textContent = rango.label;
   document.getElementById('rango-semana-todas-txt').textContent = rango.label;
 
+  const mapaSeries = new Map(state.series.map(s => [s.id, s]));
   const seguidasIds = new Set(state.series.filter(s => s.siguiendo).map(s => s.id));
   const items = state.novedadesSemana.filter(n =>
     seguidasIds.has(n.serie_id) && n.fecha >= rango.lunesISO && n.fecha <= rango.domingoISO
@@ -591,15 +658,19 @@ function renderSemana() {
 
   cont.innerHTML = items.map(n => {
     const p = getPrecioMostrado(n);
+    const imgUrl = obtenerPortada(mapaSeries.get(n.serie_id), n);
     return `
-      <div class="flex items-center justify-between gap-3 p-3 rounded-2xl border ${n.tengo ? 'bg-slate-800/30 border-slate-800 opacity-60' : 'bg-slate-800/80 border-slate-700'}">
-        <div class="min-w-0 flex-1">
-          <div class="flex items-center gap-1.5 flex-wrap">
-            <span class="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-slate-700 text-slate-300">${esc(n.editorial)}</span>
-            <span class="text-[11px] text-slate-400">${n.fecha}</span>
+      <div class="flex items-center justify-between gap-3 p-2.5 rounded-2xl border ${n.tengo ? 'bg-slate-800/30 border-slate-800 opacity-60' : 'bg-slate-800/80 border-slate-700'}">
+        <div onclick="abrirSerie(${n.serie_id})" class="flex items-center gap-3 min-w-0 flex-1 cursor-pointer">
+          ${htmlPortada(imgUrl, n.serie, 'w-12 h-[68px]')}
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span class="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-slate-700 text-slate-300">${esc(n.editorial)}</span>
+              <span class="text-[11px] text-slate-400">${n.fecha}</span>
+            </div>
+            <p class="font-bold text-sm text-white truncate mt-1 ${n.tengo ? 'line-through' : ''}">${esc(n.serie)} <span class="text-rose-400">#${n.tomo}</span></p>
+            <p class="text-xs text-slate-300 mt-0.5">${p > 0 ? p.toFixed(2).replace('.', ',') + ' €' : 'Precio por confirmar'}</p>
           </div>
-          <p class="font-bold text-sm text-white truncate mt-1 ${n.tengo ? 'line-through' : ''}">${esc(n.serie)} <span class="text-rose-400">#${n.tomo}</span></p>
-          <p class="text-xs text-slate-300 mt-0.5">${p > 0 ? p.toFixed(2).replace('.', ',') + ' €' : 'Precio por confirmar'}</p>
         </div>
         <button onclick="toggleTomoComprado(${n.id})"
           class="shrink-0 px-3 py-2 rounded-xl text-xs font-bold transition ${n.tengo ? 'bg-emerald-600/20 text-emerald-400 border border-emerald-600/40' : 'bg-rose-600 text-white hover:bg-rose-500'}">
@@ -619,7 +690,7 @@ function renderTodas() {
   sel.innerHTML = `<option value="">Todas las editoriales (${items.length})</option>` + eds.map(e => `<option value="${esc(e)}">${esc(e)}</option>`).join('');
   if (eds.includes(valActual)) sel.value = valActual;
 
-  const mapaSeguidas = Object.fromEntries(state.series.map(s => [s.id, s.siguiendo]));
+  const mapaSeries = new Map(state.series.map(s => [s.id, s]));
   if (sel.value) items = items.filter(n => n.editorial === sel.value);
   if (soloEstrenos) items = items.filter(n => n.tomo === 1);
   items.sort((a, b) => (b.tomo === 1) - (a.tomo === 1) || a.fecha.localeCompare(b.fecha));
@@ -631,19 +702,24 @@ function renderTodas() {
   }
 
   cont.innerHTML = items.map(n => {
-    const siguiendo = !!mapaSeguidas[n.serie_id];
+    const sObj = mapaSeries.get(n.serie_id);
+    const siguiendo = !!(sObj && sObj.siguiendo);
     const p = getPrecioMostrado(n);
-    const estrenoBadge = n.tomo === 1 ? `<span class="text-[10px] font-extrabold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 px-1.5 py-0.5 rounded">NUEVA SERIE #1</span>` : '';
+    const imgUrl = obtenerPortada(sObj, n);
+    const estrenoBadge = n.tomo === 1 ? `<span class="text-[10px] font-extrabold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 px-1.5 py-0.5 rounded">NUEVA #1</span>` : '';
     return `
-      <div class="flex items-center justify-between gap-3 p-3 rounded-2xl bg-slate-800/70 border border-slate-700/70">
-        <div class="min-w-0 flex-1">
-          <div class="flex items-center gap-1.5 flex-wrap">
-            ${estrenoBadge}
-            <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-700 text-slate-300">${esc(n.editorial)}</span>
-            <span class="text-[11px] text-slate-400">${n.fecha}</span>
+      <div class="flex items-center justify-between gap-3 p-2.5 rounded-2xl bg-slate-800/70 border border-slate-700/70">
+        <div onclick="abrirSerie(${n.serie_id})" class="flex items-center gap-3 min-w-0 flex-1 cursor-pointer">
+          ${htmlPortada(imgUrl, n.serie, 'w-12 h-[68px]')}
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              ${estrenoBadge}
+              <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-700 text-slate-300">${esc(n.editorial)}</span>
+              <span class="text-[11px] text-slate-400">${n.fecha}</span>
+            </div>
+            <p class="font-bold text-sm text-white truncate mt-1">${esc(n.serie)} <span class="text-rose-400">#${n.tomo}</span></p>
+            <p class="text-xs text-slate-400 mt-0.5">${p > 0 ? p.toFixed(2).replace('.', ',') + ' €' : 'PVP pendiente'}</p>
           </div>
-          <p class="font-bold text-sm text-white truncate mt-1">${esc(n.serie)} <span class="text-rose-400">#${n.tomo}</span></p>
-          <p class="text-xs text-slate-400 mt-0.5">${p > 0 ? p.toFixed(2).replace('.', ',') + ' €' : 'PVP pendiente'}</p>
         </div>
         <button onclick="toggleSeguirSerie(${n.serie_id})"
           class="shrink-0 px-3 py-2 rounded-xl text-xs font-bold transition ${siguiendo ? 'bg-slate-700 text-emerald-400' : 'bg-white text-slate-900 hover:bg-slate-200'}">
@@ -672,16 +748,20 @@ function renderMisSeries() {
   cont.innerHTML = lista.map(s => {
     const totalPub = Math.max(s.pubEs, s.tengo.length);
     const faltan = Math.max(0, totalPub - s.tengo.length);
+    const imgUrl = obtenerPortada(s, null);
     let badge = '';
     if (totalPub === 0) badge = `<span class="text-[10px] bg-indigo-500/20 text-indigo-300 px-2 py-0.5 rounded-full font-semibold">Próximo estreno</span>`;
     else if (faltan > 0) badge = `<span class="text-[10px] bg-amber-500/20 text-amber-300 px-2 py-0.5 rounded-full font-semibold">Faltan ${faltan} (${s.tengo.length}/${totalPub})</span>`;
     else badge = `<span class="text-[10px] bg-emerald-500/20 text-emerald-300 px-2 py-0.5 rounded-full font-semibold">Al día (${s.tengo.length}/${totalPub})</span>`;
 
     return `
-      <div onclick="abrirSerie(${s.id})" class="p-3 rounded-2xl bg-slate-800/70 border border-slate-700/70 flex items-center justify-between gap-3 cursor-pointer active:scale-[0.99] transition">
-        <div class="min-w-0 flex-1">
-          <p class="font-bold text-sm text-white truncate">${esc(s.titulo)}</p>
-          <p class="text-[11px] text-slate-400 mt-0.5">${esc(s.editorial)} · ${esc(s.estado || 'Abierta')}</p>
+      <div onclick="abrirSerie(${s.id})" class="p-2.5 rounded-2xl bg-slate-800/70 border border-slate-700/70 flex items-center justify-between gap-3 cursor-pointer active:scale-[0.99] transition">
+        <div class="flex items-center gap-3 min-w-0 flex-1">
+          ${htmlPortada(imgUrl, s.titulo, 'w-10 h-14')}
+          <div class="min-w-0 flex-1">
+            <p class="font-bold text-sm text-white truncate">${esc(s.titulo)}</p>
+            <p class="text-[11px] text-slate-400 mt-0.5">${esc(s.editorial)} · ${esc(s.estado || 'Abierta')}</p>
+          </div>
         </div>
         <div class="shrink-0">${badge}</div>
       </div>`;
@@ -724,10 +804,14 @@ function abrirSerie(serieId) {
   const totalPub = Math.max(s.pubEs, s.tengo.length, ...(s.tengo.length ? [Math.max(...s.tengo)] : [0]));
   s.pubEs = totalPub;
 
+  const imgUrl = obtenerPortada(s, null);
+  document.getElementById('modal-cover-box').innerHTML = htmlPortada(imgUrl, s.titulo, 'w-16 h-24');
   document.getElementById('modal-titulo').textContent = s.titulo;
   document.getElementById('modal-sub').textContent = `${s.editorial} · ${totalPub} publicados en España`;
   document.getElementById('modal-pub-num').textContent = totalPub;
   document.getElementById('modal-btn-seguir').textContent = s.siguiendo ? 'Dejar de seguir' : '+ Seguir serie';
+
+  if (!imgUrl) buscarPortadaAniListCliente(s);
 
   const tomos = rangeArr(1, totalPub).map(n => ({ numero_tomo: n, tengo: s.tengo.includes(n) }));
   const faltanNums = tomos.filter(t => !t.tengo).map(t => '#' + t.numero_tomo);
@@ -743,6 +827,18 @@ function abrirSerie(serieId) {
     </button>`).join('') : `<p class="col-span-5 text-xs text-slate-400 py-4 text-center">Pon arriba el número de tomos publicados (+) si ya lleva tomos en España.</p>`;
 
   document.getElementById('modal-serie').classList.remove('hidden');
+}
+
+function cambiarPortadaManual() {
+  const s = state.series.find(x => x.id === serieAbiertaId);
+  if (!s) return;
+  const actual = obtenerPortada(s, null);
+  const nueva = prompt(`Pega la URL de la imagen de portada para "${s.titulo}":`, actual);
+  if (nueva === null) return;
+  s.img = nueva.trim();
+  guardarEstadoLocal();
+  abrirSerie(s.id);
+  renderTodo();
 }
 
 function ajustarPublicados(delta) {
@@ -852,7 +948,7 @@ function guardarNuevaSerieManual() {
     const maxId = state.series.reduce((m, s) => Math.max(m, s.id), 0);
     objetivo = {
       id: maxId + 1, titulo, editorial, estado: 'Abierta',
-      pubEs, pvp, pvp5, siguiendo: true, tengo: tengoArr, agregadaEnApp: true, editadoLocal: true
+      pubEs, pvp, pvp5, siguiendo: true, tengo: tengoArr, agregadaEnApp: true, editadoLocal: true, img: ""
     };
     state.series.unshift(objetivo);
   }
@@ -863,6 +959,7 @@ function guardarNuevaSerieManual() {
   guardarEnAppsScript(objetivo);
   cerrarModalNuevaSerie();
   renderTodo();
+  buscarPortadaAniListCliente(objetivo);
 }
 
 function expandirRangos(txt) {
@@ -894,6 +991,7 @@ function procesarFilasTabla(rows, origenLabel, saltarAPestana, esBidireccional) 
   const cPubEs = findCol('publicados esp');
   const cEstado = findCol('terminada');
   const cEd = findCol('editorial');
+  const cPortada = findCol('portada');
   const cPvp5 = headersNorm.findIndex(h => h.includes('pvp 5'));
   const cPvp = headersNorm.findIndex(h => h === 'pvp');
 
@@ -922,12 +1020,14 @@ function procesarFilasTabla(rows, origenLabel, saltarAPestana, esBidireccional) 
     pubEs = Math.max(pubEs, tengoArr.length);
     const pvp = cPvp >= 0 ? (parseFloat(String(r[cPvp] || '0').replace(',', '.')) || 0) : 0;
     const pvp5 = cPvp5 >= 0 ? (parseFloat(String(r[cPvp5] || '0').replace(',', '.')) || +(pvp * 0.95).toFixed(2)) : +(pvp * 0.95).toFixed(2);
+    const imgSheet = cPortada >= 0 ? (r[cPortada] || '').trim() : '';
 
     nuevasSeries.push({
       id: i + 1, titulo,
       editorial: (cEd >= 0 ? (r[cEd] || 'Sin editorial') : 'Sin editorial').trim(),
       estado: (cEstado >= 0 ? (r[cEstado] || 'Abierta') : 'Abierta').trim(),
       pubEs, pvp, pvp5, siguiendo: true, tengo: tengoArr,
+      img: imgSheet || (previo && previo.img ? previo.img : ''),
       editadoLocal: (!esBidireccional && previo && previo.editadoLocal) ? true : false
     });
   });
@@ -1054,7 +1154,7 @@ window.addEventListener('DOMContentLoaded', async () => {
 
   enlazarNovedadesConSeries();
   renderTodo();
-  await cargarNovedadesEnVivo();
+  await cargarPortadasYDatosEnVivo();
 
   if (gasUrl && gasPin) {
     document.getElementById('gas-url').value = gasUrl;
