@@ -14,7 +14,7 @@
   <meta name="apple-mobile-web-app-title" content="MangaTrack" />
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
-    body { -webkit-tap-highlight-color: transparent; }
+    body { -webkit-tap-highlight-color: transparent; overscroll-behavior-y: contain; }
     .safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
   </style>
 </head>
@@ -41,11 +41,11 @@
     </div>
   </header>
 
-  <main class="flex-1 overflow-y-auto pb-24 px-3 sm:px-4 pt-3 space-y-4">
+  <main id="main-area" class="flex-1 overflow-y-auto pb-24 px-3 sm:px-4 pt-3 space-y-4">
 
     <!-- TAB 1: MI SEMANA -->
     <section id="tab-semana" class="space-y-3">
-      <div class="flex items-center justify-between bg-slate-800/70 rounded-xl p-2 border border-slate-700/60">
+      <div id="barra-semana" class="flex items-center justify-between bg-slate-800/70 rounded-xl p-2 border border-slate-700/60">
         <button onclick="cambiarSemana(-7)" class="px-3 py-1 text-sm text-slate-300 hover:text-white">&larr; Ant.</button>
         <span id="rango-semana-txt" class="text-xs font-semibold text-slate-200">Semana actual</span>
         <button onclick="cambiarSemana(7)" class="px-3 py-1 text-sm text-slate-300 hover:text-white">Sig. &rarr;</button>
@@ -70,7 +70,7 @@
 
     <!-- TAB 2: TODAS LAS EDITORIALES -->
     <section id="tab-todas" class="hidden space-y-3">
-      <div class="flex items-center justify-between bg-slate-800/70 rounded-xl p-2 border border-slate-700/60">
+      <div id="barra-semana-todas" class="flex items-center justify-between bg-slate-800/70 rounded-xl p-2 border border-slate-700/60">
         <button onclick="cambiarSemana(-7)" class="px-3 py-1 text-sm text-slate-300 hover:text-white">&larr; Ant.</button>
         <span id="rango-semana-todas-txt" class="text-xs font-semibold text-slate-200">Semana actual</span>
         <button onclick="cambiarSemana(7)" class="px-3 py-1 text-sm text-slate-300 hover:text-white">Sig. &rarr;</button>
@@ -101,7 +101,7 @@
         </button>
       </div>
 
-      <div class="flex gap-1.5 overflow-x-auto pb-1">
+      <div class="flex gap-1.5 overflow-x-auto pb-1 no-swipe">
         <button onclick="setFiltroSeries('todas')" data-fs="todas" class="fs-btn px-3 py-1 rounded-full text-xs font-semibold bg-rose-600 text-white shrink-0">Todas</button>
         <button onclick="setFiltroSeries('faltan')" data-fs="faltan" class="fs-btn px-3 py-1 rounded-full text-xs font-semibold bg-slate-800 text-slate-300 shrink-0">Me faltan tomos</button>
         <button onclick="setFiltroSeries('proximas')" data-fs="proximas" class="fs-btn px-3 py-1 rounded-full text-xs font-semibold bg-slate-800 text-slate-300 shrink-0">Por salir en ES</button>
@@ -263,6 +263,7 @@
 </div>
 
 <script>
+const ORDEN_TABS = ['semana', 'todas', 'series', 'ajustes'];
 let usarDescuento5 = true;
 let soloEstrenos = false;
 let filtroSeries = 'todas';
@@ -286,6 +287,73 @@ const ALIAS_SERIES = {
 };
 
 let state = { cargadoDesdeUsuario: false, series: [], novedadesSemana: [] };
+
+// ================= GESTIÓN DE HISTORIAL (ATRÁS / ADELANTE) =================
+function getEstadoHistorial() {
+  return {
+    tab: tabActual,
+    offsetDias: offsetDias,
+    serieId: !document.getElementById('modal-serie').classList.contains('hidden') ? serieAbiertaId : null,
+    nueva: !document.getElementById('modal-nueva-serie').classList.contains('hidden'),
+    zoomId: !document.getElementById('modal-zoom-portada').classList.contains('hidden') ? zoomSerieId : null
+  };
+}
+function pushEstadoHistorial() {
+  try { history.pushState(getEstadoHistorial(), ''); } catch(e) {}
+}
+
+window.addEventListener('popstate', (e) => {
+  const st = e.state || { tab: 'semana', offsetDias: 0, serieId: null, nueva: false, zoomId: null };
+  offsetDias = st.offsetDias || 0;
+  irTab(st.tab || 'semana', true);
+
+  if (st.serieId) abrirSerie(st.serieId, true);
+  else document.getElementById('modal-serie').classList.add('hidden');
+
+  if (st.nueva) document.getElementById('modal-nueva-serie').classList.remove('hidden');
+  else document.getElementById('modal-nueva-serie').classList.add('hidden');
+
+  if (st.zoomId) abrirZoomSerie(st.zoomId, true);
+  else document.getElementById('modal-zoom-portada').classList.add('hidden');
+});
+
+// ================= GESTOS TÁCTILES (DESLIZAR IZQUIERDA / DERECHA) =================
+(function iniciarGestosSwipe() {
+  let sx = 0, sy = 0, enBarraSemana = false, ignorar = false;
+
+  document.addEventListener('touchstart', (e) => {
+    if (e.touches.length !== 1) { ignorar = true; return; }
+    const t = e.touches[0];
+    sx = t.clientX;
+    sy = t.clientY;
+    // Ignorar bordes extremos (reservados para gesto Atrás/Adelante del sistema móvil) y barras horizontales
+    ignorar = sx < 28 || sx > window.innerWidth - 28 || !!e.target.closest('.no-swipe, input, select');
+    enBarraSemana = !!e.target.closest('#barra-semana, #barra-semana-todas');
+  }, { passive: true });
+
+  document.addEventListener('touchend', (e) => {
+    if (ignorar || !e.changedTouches.length) return;
+    const t = e.changedTouches[0];
+    const dx = t.clientX - sx;
+    const dy = t.clientY - sy;
+
+    if (Math.abs(dx) < 65 || Math.abs(dx) < Math.abs(dy) * 1.6) return;
+
+    const hayModal = !document.getElementById('modal-serie').classList.contains('hidden') ||
+                     !document.getElementById('modal-zoom-portada').classList.contains('hidden') ||
+                     !document.getElementById('modal-nueva-serie').classList.contains('hidden');
+    if (hayModal) return;
+
+    if (enBarraSemana) {
+      cambiarSemana(dx < 0 ? 7 : -7);
+      return;
+    }
+
+    const idx = ORDEN_TABS.indexOf(tabActual);
+    if (dx < 0 && idx < ORDEN_TABS.length - 1) irTab(ORDEN_TABS[idx + 1]);
+    else if (dx > 0 && idx > 0) irTab(ORDEN_TABS[idx - 1]);
+  }, { passive: true });
+})();
 
 function rangeArr(a, b) { return b >= a ? Array.from({length: b - a + 1}, (_, i) => a + i) : []; }
 function esc(str) { return String(str || '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
@@ -358,15 +426,18 @@ function htmlPortadaModal(imgUrl, titulo) {
   return `<div class="w-16 h-24 rounded-xl bg-slate-800 border border-slate-700/80 flex items-center justify-center text-xs font-extrabold text-slate-400 shrink-0">${iniciales}</div>`;
 }
 
-function abrirZoomSerie(serieId) {
+function abrirZoomSerie(serieId, desdePopstate) {
   const s = state.series.find(x => x.id === serieId);
   if (!s) return;
   const imgUrl = obtenerPortada(s, null);
-  if (!imgUrl) return abrirSerie(serieId);
+  if (!imgUrl) return abrirSerie(serieId, desdePopstate);
+  const el = document.getElementById('modal-zoom-portada');
+  const estabaCerrado = el.classList.contains('hidden');
   zoomSerieId = serieId;
   document.getElementById('zoom-img').src = imgUrl;
   document.getElementById('zoom-titulo').textContent = s.titulo;
-  document.getElementById('modal-zoom-portada').classList.remove('hidden');
+  el.classList.remove('hidden');
+  if (!desdePopstate && estabaCerrado) pushEstadoHistorial();
 }
 
 function abrirZoomDesdeModal() {
@@ -374,15 +445,21 @@ function abrirZoomDesdeModal() {
 }
 
 function cerrarZoomPortada() {
-  document.getElementById('modal-zoom-portada').classList.add('hidden');
+  if (history.state && history.state.zoomId) {
+    history.back();
+  } else {
+    document.getElementById('modal-zoom-portada').classList.add('hidden');
+  }
 }
 
 function cambiarPortadaDesdeZoom() {
   cerrarZoomPortada();
-  if (zoomSerieId) {
-    serieAbiertaId = zoomSerieId;
-    cambiarPortadaManual();
-  }
+  setTimeout(() => {
+    if (zoomSerieId) {
+      serieAbiertaId = zoomSerieId;
+      cambiarPortadaManual();
+    }
+  }, 60);
 }
 
 function guardarEstadoLocal() {
@@ -594,16 +671,17 @@ async function cargarPortadasYDatosEnVivo() {
       if (Array.isArray(lista) && lista.length > 0) {
         state.novedadesSemana = lista;
         enlazarNovedadesConSeries();
-        document.getElementById('novedades-status').textContent = `Catálogo: ${lista.length} lanzamientos. Toca una tarjeta o 🔍 para ampliar.`;
+        document.getElementById('novedades-status').textContent = `Catálogo: ${lista.length} lanzamientos. Desliza o usa atrás/adelante.`;
       }
     }
   } catch (e) {}
   renderTodo();
 }
 
-function irTab(nombre) {
+function irTab(nombre, desdePopstate) {
+  const cambio = tabActual !== nombre;
   tabActual = nombre;
-  ['semana', 'todas', 'series', 'ajustes'].forEach(t => {
+  ORDEN_TABS.forEach(t => {
     document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== nombre);
   });
   document.querySelectorAll('.nav-btn').forEach(btn => {
@@ -611,6 +689,7 @@ function irTab(nombre) {
     btn.classList.toggle('text-rose-500', activo);
     btn.classList.toggle('text-slate-400', !activo);
   });
+  if (!desdePopstate && cambio) pushEstadoHistorial();
   renderTodo();
 }
 
@@ -643,8 +722,9 @@ function setFiltroSeries(f) {
   renderMisSeries();
 }
 
-function cambiarSemana(dias) {
+function cambiarSemana(dias, desdePopstate) {
   offsetDias += dias;
+  if (!desdePopstate) pushEstadoHistorial();
   renderSemana();
   renderTodas();
 }
@@ -680,7 +760,7 @@ function renderSemana() {
 
   const cont = document.getElementById('lista-mis-novedades');
   if (!items.length) {
-    cont.innerHTML = `<div class="col-span-4 sm:col-span-6 text-center py-8 text-xs text-slate-400 bg-slate-800/40 rounded-2xl border border-slate-800">No hay lanzamientos de tus series esta semana (${rango.label}). Prueba a pulsar <b>Sig. &rarr;</b>.</div>`;
+    cont.innerHTML = `<div class="col-span-4 sm:col-span-6 text-center py-8 text-xs text-slate-400 bg-slate-800/40 rounded-2xl border border-slate-800">No hay lanzamientos de tus series esta semana (${rango.label}). Desliza o pulsa <b>Sig. &rarr;</b>.</div>`;
     return;
   }
 
@@ -806,7 +886,9 @@ function toggleSeguirSerie(serieId) {
   renderTodo();
 }
 
-function abrirSerie(serieId) {
+function abrirSerie(serieId, desdePopstate) {
+  const modalEl = document.getElementById('modal-serie');
+  const estabaCerrado = modalEl.classList.contains('hidden');
   serieAbiertaId = serieId;
   const s = state.series.find(x => x.id === serieId);
   if (!s) return;
@@ -833,7 +915,8 @@ function abrirSerie(serieId) {
       #${t.numero_tomo}
     </button>`).join('') : `<p class="col-span-5 sm:col-span-7 text-xs text-slate-400 py-4 text-center">Pon arriba el número de tomos publicados (+) si ya lleva tomos en España.</p>`;
 
-  document.getElementById('modal-serie').classList.remove('hidden');
+  modalEl.classList.remove('hidden');
+  if (!desdePopstate && estabaCerrado) pushEstadoHistorial();
 }
 
 function cambiarPortadaManual() {
@@ -844,7 +927,7 @@ function cambiarPortadaManual() {
   if (nueva === null) return;
   s.imgManual = nueva.trim();
   guardarEstadoLocal();
-  abrirSerie(s.id);
+  abrirSerie(s.id, true);
   renderTodo();
 }
 
@@ -857,7 +940,7 @@ function ajustarPublicados(delta) {
   s.editadoLocal = true;
   guardarEstadoLocal();
   guardarEnAppsScript(s);
-  abrirSerie(serieAbiertaId);
+  abrirSerie(serieAbiertaId, true);
   renderMisSeries();
 }
 
@@ -873,7 +956,7 @@ function editarPublicadosTexto() {
   s.editadoLocal = true;
   guardarEstadoLocal();
   guardarEnAppsScript(s);
-  abrirSerie(serieAbiertaId);
+  abrirSerie(serieAbiertaId, true);
   renderMisSeries();
 }
 
@@ -888,7 +971,7 @@ function marcarTodosModal() {
   });
   guardarEstadoLocal();
   guardarEnAppsScript(s);
-  abrirSerie(serieAbiertaId);
+  abrirSerie(serieAbiertaId, true);
   renderSemana();
   renderMisSeries();
 }
@@ -915,22 +998,37 @@ function toggleTomoDetalle(serieId, numTomo) {
   });
   guardarEstadoLocal();
   guardarEnAppsScript(s);
-  abrirSerie(serieId);
+  abrirSerie(serieId, true);
   renderSemana();
   renderMisSeries();
 }
 
-function cerrarModal() { document.getElementById('modal-serie').classList.add('hidden'); }
+function cerrarModal() {
+  if (history.state && history.state.serieId && !history.state.zoomId) {
+    history.back();
+  } else {
+    document.getElementById('modal-serie').classList.add('hidden');
+  }
+}
 
-function abrirModalNuevaSerie() {
+function abrirModalNuevaSerie(desdePopstate) {
+  const el = document.getElementById('modal-nueva-serie');
+  const estabaCerrado = el.classList.contains('hidden');
   document.getElementById('ns-titulo').value = '';
   document.getElementById('ns-editorial').value = '';
   document.getElementById('ns-pub').value = '';
   document.getElementById('ns-pvp').value = '';
   document.getElementById('ns-tengo').value = '';
-  document.getElementById('modal-nueva-serie').classList.remove('hidden');
+  el.classList.remove('hidden');
+  if (!desdePopstate && estabaCerrado) pushEstadoHistorial();
 }
-function cerrarModalNuevaSerie() { document.getElementById('modal-nueva-serie').classList.add('hidden'); }
+function cerrarModalNuevaSerie() {
+  if (history.state && history.state.nueva) {
+    history.back();
+  } else {
+    document.getElementById('modal-nueva-serie').classList.add('hidden');
+  }
+}
 function guardarNuevaSerieManual() {
   const titulo = document.getElementById('ns-titulo').value.trim();
   if (!titulo) return alert('Escribe al menos el título del manga.');
@@ -1145,6 +1243,8 @@ function cargarCSVLocal(ev) {
 }
 
 window.addEventListener('DOMContentLoaded', async () => {
+  try { history.replaceState(getEstadoHistorial(), ''); } catch(e) {}
+
   const gasUrl = localStorage.getItem('mt_gas_url');
   const gasPin = localStorage.getItem('mt_gas_pin');
   const gsUrl = localStorage.getItem('mt_gsheet_url');
